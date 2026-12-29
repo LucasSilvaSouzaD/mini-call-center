@@ -12,19 +12,24 @@ import { CallHistory } from '../../src/history/call-history.js';
 import { createApp } from '../../src/http/app.js';
 import { agentWorkload, statusSummary } from '../../src/infra/call-queries.js';
 import { saveHistory } from '../../src/infra/history-table.js';
+import { postgresReports } from '../../src/infra/postgres-reports.js';
 import { PostgresCallRepository } from '../../src/infra/postgres-call-repository.js';
 import { createTestPool, createTestRedis, waitFor } from '../support/infra.js';
 
-// PRONTO. A central inteira, com PostgreSQL e Redis de verdade. Só a operadora é falsa,
+// A central inteira, com PostgreSQL e Redis de verdade. Só a operadora é falsa,
 // porque é a única parte que não é nossa.
-// GIVEN. The whole call center, with real PostgreSQL and Redis. Only the telephony company
+// The whole call center, with real PostgreSQL and Redis. Only the telephony company
 // is fake, because it is the one part we do not own.
 let pool: pg.Pool;
 let redis: Redis;
 let queue: Queue<DialJob>;
 let worker: Worker<DialJob>;
 let app: ReturnType<typeof createApp>;
-const results: DialResult[] = [{ outcome: 'failed', reason: 'busy' }, { outcome: 'answered' }];
+const results: DialResult[] = [
+  { outcome: 'failed', reason: 'busy' },
+  { outcome: 'failed', reason: 'no_answer' },
+  { outcome: 'answered' },
+];
 
 beforeAll(async () => {
   pool = await createTestPool();
@@ -42,7 +47,7 @@ beforeAll(async () => {
     pickAgent: async () => (await agentWorkload(pool))[0]?.agentId ?? null,
   });
   worker = new Worker<DialJob>(DIAL_QUEUE, processor, { connection: redis });
-  app = createApp({ calls: new CallService(repository, events), summary: () => statusSummary(pool) });
+  app = createApp({ calls: new CallService(repository, events), reports: postgresReports(pool, () => statusSummary(pool)) });
 });
 
 afterAll(async () => {
@@ -53,14 +58,14 @@ afterAll(async () => {
 });
 
 describe('5.2 acceptance', () => {
-  it('pedem uma chamada, dá ocupado uma vez e depois alguém atende | a call is requested, it is busy once, and then someone answers', async () => {
-    const created = await request(app).post('/calls').send({ from: '1000', to: '+5511999990000' });
+  it('um número formatado, ocupado, sem resposta, e na terceira alguém atende | a formatted number, busy, no answer, and the third time someone answers', async () => {
+    const created = await request(app).post('/calls').send({ from: '1000', to: '(11) 99999-0000' });
     expect(created.status).toBe(201);
     const getCall = async () => (await request(app).get(`/calls/${created.body.id}`)).body;
 
     await waitFor(async () => (await getCall()).status === 'answered');
 
-    expect(await getCall()).toMatchObject({ attempts: 2, agentId: expect.any(Number) });
+    expect(await getCall()).toMatchObject({ attempts: 3, agentId: expect.any(Number) });
     expect((await request(app).get('/reports/summary')).body).toMatchObject({ total: 1, answered: 1 });
 
     // O histórico conta a mesma história. / The history tells the same story.

@@ -1,9 +1,9 @@
 /**
- * O contrato entre o HTTP e o resto do sistema. No Dia 1 quem o cumpre é
- * SimpleCalls (memória); no Dia 2, CallService. As rotas não mudam.
+ * O contrato entre o HTTP e o resto do sistema. SimpleCalls cumpre com a memória;
+ * CallService, com regras, eventos e banco. As rotas não percebem a diferença.
  *
- * The contract between HTTP and the rest of the system. On Day 1 SimpleCalls
- * (memory) fulfils it; on Day 2, CallService. The routes do not change.
+ * The contract between HTTP and the rest of the system. SimpleCalls fulfils it with
+ * memory; CallService, with rules, events and a database. The routes cannot tell.
  */
 export interface CallsApi {
   create(input: NewCall): Promise<CallSnapshot>;

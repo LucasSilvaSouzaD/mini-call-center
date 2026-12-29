@@ -14,18 +14,17 @@ import { LegacySipTrunk } from './infra/legacy-sip-trunk.js';
 import { LegacyTrunkAdapter } from './infra/legacy-trunk-adapter.js';
 import { PostgresCallRepository } from './infra/postgres-call-repository.js';
 import { SummaryCache } from './infra/summary-cache.js';
+import { publishCallEvent } from './realtime/live-calls.js';
 
 /**
- * PRONTO. O DISCADOR: um processo separado da API. Ele pega as chamadas da fila e
- * liga, juntando as peças que você escreveu. Funciona a partir do Dia 4.
- *
- * GIVEN. The DIALER: a separate process from the API. It takes calls from the queue
- * and dials them, using the pieces you wrote. It works from Day 4 on.
+ * O DISCADOR: um processo separado da API. Ele pega as chamadas da fila e liga.
+ * The DIALER: a separate process from the API. It takes calls from the queue and dials.
  */
 const MAX_RING_MS = 10_000;
 
 const pool = createPool(config.databaseUrl);
 const redis = new Redis(config.redisUrl, { maxRetriesPerRequest: null });
+redis.on('error', (error) => console.error('Redis', error.message));
 const events = new CallEvents();
 const history = new CallHistory((entries) => saveHistory(pool, entries));
 const cache = new SummaryCache(redis, () => statusSummary(pool), 10);
@@ -35,6 +34,10 @@ const trunk = new LegacyTrunkAdapter(new LegacySipTrunk());
 for (const type of ['call.answered', 'call.failed'] as const) {
   events.on(type, (event) => history.add(event));
   events.on(type, () => cache.invalidate());
+}
+// O painel ao vivo quer saber de cada passo. / The live dashboard wants to know every step.
+for (const type of ['call.dialing', 'call.retrying', 'call.answered', 'call.failed'] as const) {
+  events.on(type, (event) => publishCallEvent(redis, event));
 }
 events.on('call.answered', (event) => console.log(`✅ atendida / answered  ${event.callId}`));
 events.on('call.failed', (event) => console.log(`❌ falhou / failed      ${event.callId}`));
@@ -46,7 +49,7 @@ const processDial = createDialProcessor({
   pickAgent: async () => {
     const agents = await agentWorkload(pool);
     const agent = selector.pick(
-      agents.map((a) => ({ id: a.agentId, extension: a.extension, load: a.answered })),
+      agents.map((a) => ({ id: a.agentId, extension: a.extension, load: a.answered, lastCallAt: a.lastCallAt })),
     );
     return agent?.id ?? null;
   },

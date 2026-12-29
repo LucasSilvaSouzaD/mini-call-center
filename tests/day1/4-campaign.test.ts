@@ -9,7 +9,7 @@ import { createApp } from '../../src/http/app.js';
 
 const fromChunks = (...chunks: string[]) => Readable.from(chunks.map((c) => Buffer.from(c)));
 
-describe('1.5 campaign', () => {
+describe('1.4 campaign', () => {
   it('grava em lotes, inclusive o último incompleto | saves in batches, including the last incomplete one', async () => {
     const batches: NewCall[][] = [];
     const result = await importCsv(

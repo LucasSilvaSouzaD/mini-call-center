@@ -12,5 +12,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "tests", "mutants", "scripts/*.ts", "vitest.config.ts"]
+  "include": ["src", "tests", "mutants", "scripts/*.ts", "vitest.config.ts"],
+  "exclude": ["tests/**/*.tsx"]
 }

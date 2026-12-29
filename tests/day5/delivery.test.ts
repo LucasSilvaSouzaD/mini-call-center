@@ -10,44 +10,44 @@ const read = async (file: string) =>
     .join('\n');
 
 describe('5.3 Dockerfile', () => {
-  it('tem um estágio de build e um final menor | has a build stage and a smaller final stage', async () => {
+  it('a imagem final não leva o que só o build usa | the final image does not carry what only the build needs', async () => {
     const file = await read('Dockerfile');
-    expect(file.match(/^FROM /gim)?.length).toBeGreaterThanOrEqual(2);
-    expect(file).toMatch(/COPY --from=/i);
+    const stages = file.match(/^FROM /gim)?.length ?? 0;
+    expect(stages, 'estágios FROM / FROM stages').toBeGreaterThanOrEqual(2);
+    expect(/COPY --from=/i.test(file), 'falta copiar o resultado do primeiro estágio / the result of the first stage is not copied').toBe(true);
   });
 
-  it('copia o package.json antes do código, para aproveitar o cache | copies the package files before the source, to reuse the layer cache', async () => {
+  it('mudar o código não reinstala as dependências | changing the code does not reinstall the dependencies', async () => {
     const file = await read('Dockerfile');
     const install = file.search(/npm ci/);
     const source = file.search(/COPY .*\bsrc\b/);
-    expect(install).toBeGreaterThan(-1);
-    expect(source).toBeGreaterThan(install);
+    expect(install > -1, 'use npm ci: ele respeita o package-lock / use npm ci: it respects the package-lock').toBe(true);
+    expect(source > install, 'o código é copiado antes de instalar / the code is copied before installing').toBe(true);
   });
 
-  it('não roda como root e inicia o node direto | does not run as root and starts node directly', async () => {
+  it('não roda como root, e o node recebe o SIGTERM | does not run as root, and node receives SIGTERM', async () => {
     const file = await read('Dockerfile');
-    expect(file).toMatch(/^USER (?!root)/im);
-    expect(file).toMatch(/^CMD \["node"/im);
+    expect(/^USER (?!root)/im.test(file), 'o container roda como root / the container runs as root').toBe(true);
+    expect(/^CMD \["node"/im.test(file), 'o PID 1 é o npm, e não o node / PID 1 is npm, not node').toBe(true);
   });
 });
 
 describe('5.4 docker compose', () => {
-  it('tem a api e o worker, esperando o banco ficar saudável | has the api and the worker, waiting for a healthy database', async () => {
+  it('a api e o worker esperam o banco ficar PRONTO, não só ligado | the api and the worker wait for the database to be READY, not just on', async () => {
     const file = await read('docker-compose.yml');
-    expect(file).toMatch(/^ {2}api:/m);
-    expect(file).toMatch(/^ {2}worker:/m);
-    expect(file).toMatch(/service_healthy/);
+    const waits = file.match(/service_healthy/g)?.length ?? 0;
+    expect(waits, 'esperas por service_healthy: api espera 2, worker espera 1 / waits for service_healthy').toBeGreaterThanOrEqual(3);
   });
 });
 
 describe('5.5 continuous integration', () => {
-  it('instala, confere os tipos e testa em todo pull request | installs, checks types and tests on every pull request', async () => {
-    const file = await read('.github/workflows/ci.yml');
-    expect(file).toMatch(/pull_request/);
-    expect(file).toMatch(/npm ci/);
-    expect(file).toMatch(/npm run typecheck/);
-    expect(file).toMatch(/npm test|npm run test/);
-    expect(file).toMatch(/postgres/);
-    expect(file).toMatch(/redis/);
+  it.each([
+    ['roda em todo pull request', 'runs on every pull request', /pull_request/],
+    ['instala com npm ci', 'installs with npm ci', /npm ci/],
+    ['confere os tipos', 'checks the types', /npm run typecheck/],
+    ['roda os testes', 'runs the tests', /npm test|npm run test/],
+    ['tem PostgreSQL e Redis de verdade', 'has real PostgreSQL and Redis', /postgres[\s\S]*redis|redis[\s\S]*postgres/],
+  ])('%s | %s', async (pt, en, pattern) => {
+    expect(pattern.test(await read('.github/workflows/ci.yml')), `falta / missing: ${pt} / ${en}`).toBe(true);
   });
 });

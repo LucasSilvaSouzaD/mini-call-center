@@ -1,6 +1,6 @@
-// Mostra UM erro por vez, da primeira tarefa que falta. / Shows ONE error at a time.
-//   npm run next            a próxima tarefa / the next task
-//   npm run next -- 1.2     só a tarefa 1.2 / only task 1.2
+// Mostra UM problema por vez, do primeiro chamado aberto. / Shows ONE problem at a time.
+//   npm run next            o próximo chamado / the next ticket
+//   npm run next -- 1.2     só o chamado 1.2 / only ticket 1.2
 //   npm run next -- 2       o Dia 2 / Day 2
 //   npm run watch           roda de novo quando você salva / runs again when you save
 import { spawn } from 'node:child_process';
@@ -18,7 +18,7 @@ const selected = tasks.filter((t) =>
   wanted ? t.id === wanted || t.day === wanted : /\d/.test(t.day),
 );
 if (selected.length === 0) {
-  console.error(`Tarefa desconhecida / Unknown task: ${wanted}. Ex.: npm run next -- 1.1`);
+  console.error(`Chamado desconhecido / Unknown ticket: ${wanted}. Ex.: npm run next -- 1.1`);
   process.exit(1);
 }
 
@@ -67,7 +67,7 @@ async function runTests(files) {
 
 function explain(raw) {
   const lines = raw.replace(/\u001b\[[0-9;]*m/g, '').split('\n');
-  const message = lines.filter((l) => !/^\s+at /.test(l)).join('\n').replace(/^\w*Error: /, '').trim();
+  let message = lines.filter((l) => !/^\s+at /.test(l)).join('\n').replace(/^\w*Error: /, '').trim();
   const where = raw.match(/((?:tests|src)\/[\w./-]+\.(?:ts|mjs)):(\d+)/);
   const place = where ? dim(`${where[1]}:${where[2]}`) : '';
 
@@ -75,15 +75,17 @@ function explain(raw) {
   if (service) {
     return `${service[1]} está desligado. Abra o Docker Desktop e rode: ${bold(service[2])}\n${dim(`${service[1]} is off. Open Docker Desktop and run: ${service[2]}`)}`;
   }
-  const todo = message.match(/TODO ([\w.]+)/);
-  if (todo) {
-    return `Esta parte ainda não foi escrita (TODO ${todo[1]}).\n${dim(`This part is not written yet (TODO ${todo[1]}).`)}`;
-  }
-  const values = message.match(/^expected ([\s\S]+?) to (?:be|equal|deeply equal|strictly equal|match object) ([\s\S]+?)(?: \/\/.*)?$/);
+  // "o que o número significa: expected 3 to be +0" / "what the number means: expected ..."
+  const hint = message.match(/^([^\n]+?): (expected [\s\S]+)$/);
+  if (hint) message = hint[2];
+  const meaning = hint ? `${bold(hint[1])}\n` : '';
+  if (hint && /^expected (true|false) to be (true|false)/.test(message)) return `${color('red', hint[1])}\n${place}`;
+
+  const values = message.match(/^expected ([\s\S]+?) to (?:(?=be (?:greater|less)|have a length)|(?:be|equal|deeply equal|strictly equal|match object) )([\s\S]+?)(?: \/\/.*)?$/);
   if (values) {
-    return `O teste esperava / The test expected:  ${color('green', values[2])}\nSeu código deu    / Your code gave:     ${color('red', values[1])}\n${place}`;
+    return `${meaning}O teste esperava / The test expected:  ${color('green', values[2].replace(/^be /, ''))}\nSeu código deu    / Your code gave:     ${color('red', values[1])}\n${place}`;
   }
-  return `${color('red', message.split('\n').slice(0, 12).join('\n'))}\n${place}`;
+  return `${meaning}${color('red', message.split('\n').slice(0, 12).join('\n'))}\n${place}`;
 }
 
 async function show() {
@@ -119,14 +121,15 @@ async function show() {
   }
 
   const { failure } = results.get(current.id) ?? {};
-  console.log(`\n${bold(`TAREFA ${current.id}: ${current.pt}`)}`);
-  console.log(dim(`TASK ${current.id}: ${current.en}`));
-  if (current.files.length > 0) console.log(`\n✏️  Escreva em / Write in:  ${current.files.join('\n                            ')}`);
-  console.log(`📖 Guia / Guide:           ${current.guide}`);
+  console.log(`\n${bold(`CHAMADO ${current.id}: ${current.pt}`)}`);
+  console.log(dim(`TICKET ${current.id}: ${current.en}`));
+  console.log(`\n💬 "${current.sayPt}"\n   ${dim(`"${current.sayEn}"`)}`);
+  if (current.files.length > 0) console.log(`\n🔎 Comece por / Start at:  ${current.files.join('\n                           ')}`);
+  console.log(`📖 Guia / Guide:          ${current.guide}`);
 
   if (failure?.title) {
     const [pt, en] = failure.title.split(' | ');
-    console.log(`\n${bold('RESOLVA SÓ ESTE AGORA')}  ${dim('FIX ONLY THIS ONE NOW')}`);
+    console.log(`\n${bold('O TESTE QUE PROVA O PROBLEMA')}  ${dim('THE TEST THAT PROVES IT')}`);
     console.log(`❌ ${pt}${en ? `\n   ${dim(en)}` : ''}`);
   }
   const raw = failure?.message ?? failure?.failureMessages?.[0];
@@ -157,7 +160,7 @@ if (watching) {
     busy = false;
     console.log(dim('Esperando você salvar... / Waiting for you to save... (Ctrl+C)'));
   };
-  for (const folder of ['src', 'tests', 'db']) {
+  for (const folder of ['src', 'web', 'tests', 'db']) {
     watch(folder, { recursive: true }, () => {
       clearTimeout(timer);
       timer = setTimeout(run, 200);

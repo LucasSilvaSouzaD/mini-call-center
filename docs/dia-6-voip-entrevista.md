@@ -1,8 +1,9 @@
 # Dia 6: explicar em voz alta
 
-Hoje não tem código novo. O projeto está pronto; falta você contar essa história bem.
+Hoje não tem código novo. Os problemas estão resolvidos; falta você contar essa história bem. Releia antes
+[o negócio](0-o-negocio.md).
 
-> 🇺🇸 **Day 6: explain it out loud.** No new code today. The project is done; now you need to tell its story well.
+> 🇺🇸 **Day 6: explain it out loud.** No new code today. The problems are solved; now you need to tell their story well.
 
 ## VoIP em dez minutos
 
@@ -27,9 +28,9 @@ Uma chamada tem duas partes: **sinalização** (tocar, atender, desligar) e **m�
 | **Jitter** | a latência varia. Um buffer resolve, mas soma atraso | voz picotada | latency that changes |
 | **Perda** | pacotes que não chegam | falhas na voz | packets that never arrive |
 
-O relatório da tarefa 1.2 calcula exatamente o jitter.
+O relatório do chamado 1.2 calcula exatamente o jitter.
 
-> 🇺🇸 The report in task 1.2 calculates exactly the jitter.
+> 🇺🇸 The report in ticket 1.2 calculates exactly the jitter.
 
 **Por que UDP?** Na voz, atrasado é pior que perdido. O TCP pararia para reenviar, e a conversa travaria.
 
@@ -44,9 +45,9 @@ confiança que fingir.
 <details><summary><b>Pergunta:</b> desenhe um discador para 1 milhão de contatos.<br><i>Design a dialer for 1 million contacts.</i></summary>
 
 🇧🇷 Comece **perguntando**: quantas linhas, em que horário, quantas tentativas, quantos atendentes? Depois:
-1. Importar o CSV com stream, em lotes (tarefa 1.5).
+1. Importar o CSV com stream, em lotes (chamado 1.4).
 2. Pôr na fila só o que as linhas dão conta, nunca 1 milhão de uma vez.
-3. Ligar com concorrência limitada, novas tentativas e idempotência (tarefas 1.4 e 4.1).
+3. Ligar com concorrência limitada, novas tentativas e idempotência (chamados 1.5, 4.1 e 4.3).
 4. Conferir horário permitido e bloqueio **na hora de discar**, não só na importação.
 5. Mandar os eventos para o painel e para um histórico particionado por mês.
 6. Ajustar o ritmo aos atendentes livres: discar demais faz o cliente atender e não achar ninguém.
@@ -62,25 +63,27 @@ Preencha e grave a sua voz.
 
 > 🇺🇸 The project in 2 minutes. Fill it in and record your voice.
 
-"Estudando para trabalhar com telefonia, construí uma **mini central de chamadas** em Node, TypeScript,
-PostgreSQL e Redis. A API salva a chamada e uma fila disca, de forma simulada, com até três tentativas.
+"Estudando para trabalhar com telefonia, trabalhei em uma **mini central de chamadas** em Node, TypeScript,
+PostgreSQL, Redis e React. A API salva a chamada e uma fila disca, de forma simulada, com até três tentativas.
+A base veio pronta, com problemas de propósito, e o meu trabalho foi diagnosticar e consertar.
 
-A parte mais interessante foi **____** (sugestão: *o discador que morre no meio da chamada*). O problema era
-____. Resolvi com ____, e um teste mostra que ____.
+O mais interessante foi **____** (sugestão: *o discador que morre no meio da chamada*). O cliente via ____. Eu
+achava que era ____, e descobri que era ____. Resolvi com ____, e um teste mostra que ____.
 
-Também medi: com um relatório pesado na thread principal, a API chegou a travar ____ ms; com worker thread,
-____ ms.
+Também medi: com um relatório pesado na thread principal, a API travava por ____ ms; com worker thread, ____ ms.
 
 Se eu tivesse mais uma semana, faria o **Outbox**, porque hoje, se o Redis cair logo depois de salvar, a chamada
 fica esperando."
 
-Diga que é um projeto de estudo e que o roteiro e os testes vieram prontos. Conte só o que **você** escreveu e
-sabe defender.
+Conte só o que **você** diagnosticou e sabe defender. Dizer que a base veio pronta não diminui nada: no trabalho
+também é assim, você chega em um sistema que já existe.
 
-> 🇺🇸 "Studying to work with telephony, I built a **mini call center** in Node, TypeScript, PostgreSQL and Redis. The
-> API saves the call and a queue dials it, in a simulated way, with up to three attempts. The most interesting part
-> was ____. I solved it with ____. I also measured ____. With one more week, I would add the **Outbox** pattern."
-> Say it is a study project and that the script and tests came ready. Only tell what **you** wrote and can defend.
+> 🇺🇸 "Studying to work with telephony, I worked on a **mini call center** in Node, TypeScript, PostgreSQL, Redis and
+> React. The API saves the call and a queue dials it, in a simulated way, with up to three attempts. The base came
+> ready, with problems on purpose, and my job was to diagnose and fix them. The most interesting one was ____. The
+> customer saw ____. I thought it was ____ and found out it was ____. I also measured ____. With one more week, I
+> would add the **Outbox** pattern." Only tell what **you** diagnosed and can defend. Real work is like that too:
+> you join a system that already exists.
 
 ## Três histórias
 

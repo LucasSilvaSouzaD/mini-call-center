@@ -12,7 +12,7 @@ function setup() {
 }
 const input = { from: '1000', to: '1101' };
 
-describe('2.6 CallService: dependencies come from outside', () => {
+describe('base CallService: dependencies come from outside', () => {
   it('salva a chamada e devolve o snapshot | saves the call and returns its snapshot', async () => {
     const { repository, service } = setup();
     const created = await service.create(input);
@@ -39,7 +39,7 @@ describe('2.6 CallService: dependencies come from outside', () => {
     expect(published).toBe(0);
   });
 
-  it('encaixa nas rotas do Dia 1 sem mudar nenhuma | plugs into the Day 1 routes without changing them', async () => {
+  it('encaixa nas mesmas rotas da memória | plugs into the same routes as the in-memory one', async () => {
     const app = createApp({ calls: setup().service });
     const created = await request(app).post('/calls').send(input);
     expect(created.status).toBe(201);

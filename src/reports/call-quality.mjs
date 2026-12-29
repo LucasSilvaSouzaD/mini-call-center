@@ -1,5 +1,5 @@
-// PRONTO. JavaScript puro, para uma worker thread carregar sem build.
-// GIVEN. Plain JavaScript, so a worker thread can load it without a build.
+// JavaScript puro, para uma worker thread carregar sem build.
+// Plain JavaScript, so a worker thread can load it without a build.
 
 const PACKETS_PER_CALL = 500; // 10 s de voz / 10 s of voice
 const GOOD_JITTER_MS = 30;

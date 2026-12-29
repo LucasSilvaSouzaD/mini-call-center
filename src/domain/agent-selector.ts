@@ -1,43 +1,43 @@
 export interface Agent {
   id: number;
-  extension: string; // ramal
-  load: number; // quantas chamadas já atendeu / how many calls they already took
+  extension: string;
+  load: number; // quantas já atendeu / how many already answered
+  lastCallAt: Date | null; // a última que atendeu / the last one answered
 }
 
-/**
- * TAREFA 2.3, STRATEGY: a chamada foi atendida; qual atendente fica com ela? Uma
- * interface, várias formas de escolher. Sem atendentes, devolva null.
- *
- * TASK 2.3, STRATEGY: the call was answered; which agent takes it? One interface,
- * several ways to choose. Without agents, return null.
- */
+/** Quem fica com a chamada? Padrão STRATEGY. / Who gets the call? STRATEGY pattern. */
 export interface AgentSelector {
   pick(agents: readonly Agent[]): Agent | null;
 }
 
-/** Rodízio: 1, 2, 3, 1, 2... / Takes turns: 1, 2, 3, 1, 2... */
 export class RoundRobinSelector implements AgentSelector {
+  private next = 0;
+
   pick(agents: readonly Agent[]): Agent | null {
-    throw new Error('TODO 2.3');
+    if (agents.length === 0) return null;
+    const agent = agents[this.next % agents.length] ?? null;
+    this.next++;
+    return agent;
   }
 }
 
-/** O menos ocupado; no empate, o primeiro. / The least busy; on a tie, the first. */
 export class LeastBusySelector implements AgentSelector {
   pick(agents: readonly Agent[]): Agent | null {
-    throw new Error('TODO 2.3');
+    return agents.reduce<Agent | null>(
+      (best, agent) => (best === null || agent.load < best.load ? agent : best),
+      null,
+    );
   }
 }
 
-/**
- * TAREFA 2.3, FACTORY: 'round-robin' ou 'least-busy' (vem de uma variável de ambiente)
- * vira um objeto. Nome desconhecido: lance um erro que mostre o nome. Tente fazer de um
- * jeito em que uma estratégia nova não exija outro `if`.
- *
- * TASK 2.3, FACTORY: 'round-robin' or 'least-busy' (from an environment variable) becomes
- * an object. Unknown name: throw an error that shows it. Try to write it so that a new
- * strategy does not need another `if`.
- */
+// Aberto/fechado: estratégia nova = classe nova + uma linha aqui.
+// Open/closed: a new strategy = a new class + one line here.
+const strategies = {
+  'round-robin': () => new RoundRobinSelector(),
+  'least-busy': () => new LeastBusySelector(),
+} satisfies Record<string, () => AgentSelector>;
+
 export function createAgentSelector(name: string): AgentSelector {
-  throw new Error('TODO 2.3');
+  if (!Object.hasOwn(strategies, name)) throw new Error(`Unknown agent selector "${name}"`);
+  return strategies[name as keyof typeof strategies]();
 }

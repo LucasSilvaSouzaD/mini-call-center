@@ -1,43 +1,32 @@
-# Dia 3: um banco rápido com muitos dados
+# Dia 3: PostgreSQL, rápido e correto
 
-Até ontem, reiniciar a API apagava tudo. Hoje as chamadas vão para o PostgreSQL. Você vai encher a tabela
-com 100 mil linhas, ver uma consulta ficar lenta e consertar, **com números antes e depois**.
+A central cresceu. Telas lentas, relatório errado e uma pessoa que recebeu duas ligações. **Meça antes e depois** de cada conserto: número medido vale mais que definição.
 
-> 🇺🇸 **Day 3: a database that is fast with a lot of data.** Until yesterday, restarting the API erased
-> everything. Today the calls go to PostgreSQL. You will fill the table with 100,000 rows, see a query get
-> slow and fix it, **with numbers before and after**.
+> 🇺🇸 **Day 3: PostgreSQL, fast and correct.** The call center grew. Slow screens, a wrong report and a person who got two calls. **Measure before and after** each fix: a measured number is worth more than a definition.
 
-```bash
-npm run infra:up       # Docker Desktop aberto / open
-npm run db:migrate     # cria as tabelas / creates the tables
-npm run db:seed        # 100 mil chamadas de mentira / 100,000 fake calls
-```
+## Como trabalhar hoje
 
-## A ideia
+1. **Leia** a parte "Leia primeiro", uns 20 minutos, com o código aberto.
+2. **Abra um chamado por vez.** Veja o problema acontecer com seus olhos antes de mexer.
+3. **Escreva sua hipótese** em uma frase: "acho que acontece porque ____". Só então olhe a dica.
+4. **Conserte e rode** `npm run watch` até ficar verde. Repita o comando que mostrava o problema.
+5. **Explique em voz alta**, como se fosse para o CTO, ou me chame no chat e explique para mim.
 
-**JOIN.** `INNER JOIN` mantém só o que combina. `LEFT JOIN` mantém tudo da esquerda, com `NULL` onde não há
-par. Pegadinha: um filtro da tabela da direita no `WHERE` joga essas linhas fora.
+> 🇺🇸 **How to work today.** 1. **Read** the "read first" part, about 20 minutes, with the code open. 2. **One ticket at a time.** See the problem happen before touching anything. 3. **Write your guess** in one sentence: "I think it happens because ____". Only then read the hint. 4. **Fix it and run** `npm run watch` until it is green. Repeat the command that showed the problem. 5. **Explain it out loud**, as if to the CTO.
 
-> 🇺🇸 `INNER JOIN` keeps only what matches. `LEFT JOIN` keeps everything on the left, with `NULL` where there
-> is no pair. Trap: a filter on the right table in `WHERE` throws those rows away.
+## A ideia do dia
 
-**Índice.** Como o de um livro: achar fica rápido, mas cada escrita precisa atualizá-lo. Em um índice
-`(a, b)`, primeiro a coluna comparada com `=`, depois a da ordenação.
+**JOIN.** `INNER JOIN` mantém só o que combina. `LEFT JOIN` mantém tudo da esquerda, com `NULL` onde não há par.
 
-> 🇺🇸 **Index.** Like in a book: finding is fast, but every write must update it. In an index `(a, b)`, put
-> the column compared with `=` first, then the one you order by.
+**Índice.** Como o de um livro: achar fica rápido, mas cada escrita precisa atualizá-lo.
 
-**Transação:** tudo ou nada. **Lock:** enquanto uma transação muda uma linha, a outra espera.
-`FOR UPDATE SKIP LOCKED` diz "não espere, me dê a próxima livre", perfeito para uma fila.
+**Transação:** tudo ou nada. **Trava** (*lock*): enquanto uma transação muda uma linha, a outra espera.
 
-> 🇺🇸 **Transaction:** all or nothing. **Lock:** while one transaction changes a row, another waits.
-> `FOR UPDATE SKIP LOCKED` says "do not wait, give me the next free one", perfect for a queue.
+**Migration:** um arquivo SQL que muda o banco, rodado uma vez só, na ordem.
 
-**N+1:** uma query para a lista e mais uma para cada item. Com 100 chamadas, 101 queries.
+> 🇺🇸 **JOIN.** `INNER JOIN` keeps only what matches. `LEFT JOIN` keeps everything on the left, with `NULL` where there is no match. **Index.** Like the one in a book: finding is fast, but every write must update it. **Transaction:** all or nothing. **Lock:** while one transaction changes a row, the other waits. **Migration:** an SQL file that changes the database, run only once, in order.
 
-> 🇺🇸 **N+1:** one query for the list and one more for each item. With 100 calls, 101 queries.
-
-**Como ler o `EXPLAIN ANALYZE`**
+**Como ler o `EXPLAIN ANALYZE`** / *how to read it*
 
 | Você vê | Significa | It means |
 |---|---|---|
@@ -47,141 +36,388 @@ par. Pegadinha: um filtro da tabela da direita no `WHERE` joga essas linhas fora
 | `Sort` | precisou ordenar | had to sort |
 | estimativa longe do real | estatística velha: rode `ANALYZE` | old statistics: run `ANALYZE` |
 
----
+## Leia primeiro (20 min)
 
-## ⭐ Tarefa 3.1: guardar as chamadas no PostgreSQL
+Esta parte já funciona. Leia nesta ordem, só para entender o caminho. Não procure os erros ainda.
 
-**O que é na central:** a versão de verdade do repositório de ontem. Os **mesmos testes** rodam nas duas.
+> 🇺🇸 **Read first (20 min).** This part already works. Read it in this order, just to understand the path. Do not hunt for the bugs yet.
 
-**Onde:** `src/infra/postgres-call-repository.ts`
-
-**Passo a passo**
-1. Leia `db/migrations/001_tables.sql`.
-2. `save`: um `INSERT ... ON CONFLICT (id) DO UPDATE`. `EXCLUDED.status` é o valor que você tentou inserir.
-3. `findById`: `SELECT`, troque os nomes das colunas e use `Call.restore`. `created_at` volta como `Date`.
-
-> 🇺🇸 **Task 3.1: store the calls in PostgreSQL.** *In the call center:* the real version of yesterday's
-> repository. The **same tests** run for both. *Steps:* 1. Read `db/migrations/001_tables.sql`. 2. `save`: one
-> `INSERT ... ON CONFLICT (id) DO UPDATE`; `EXCLUDED.status` is the value you tried to insert. 3. `findById`:
-> `SELECT`, rename the columns and use `Call.restore`. `created_at` comes back as a `Date`.
+| Arquivo | O que faz | What it does |
+|---|---|---|
+| [`db/migrations/001_tables.sql`](../db/migrations/001_tables.sql) | as três tabelas | the three tables |
+| [`src/infra/postgres-call-repository.ts`](../src/infra/postgres-call-repository.ts) | salvar e buscar uma chamada, com `ON CONFLICT` | save and find a call, with `ON CONFLICT` |
+| [`src/infra/call-queries.ts`](../src/infra/call-queries.ts) | as consultas do painel. Quase todo problema de hoje está aqui | the dashboard queries. Most of the problems of today are here |
+| [`src/infra/export-calls.ts`](../src/infra/export-calls.ts) | o relatório grande, em páginas | the big report, in pages |
+| [`src/http/report-routes.ts`](../src/http/report-routes.ts) | a rota `/reports/calls.csv` manda o arquivo com `pipeline` | the `/reports/calls.csv` route sends the file with `pipeline` |
 
 ---
 
-## ⭐ Tarefa 3.2: consultas do painel
+## ⭐ Chamado 3.1: A tela de chamadas recentes está lenta
 
-**O que é na central:** o painel do gerente. Quantas chamadas cada atendente pegou, quantas há em cada
-status e quais são as mais recentes.
+> 💬 "A tela carregava na hora. Hoje leva segundos."
+>
+> 🇺🇸 **Ticket 3.1: The recent calls screen is slow.** "The screen used to load instantly. Today it takes seconds."
 
-**Onde:** `src/infra/call-queries.ts`
+**Impacto no negócio.** O gerente abre essa tela o dia todo. Com mais clientes, cada um espera mais.
 
-**Dicas:** `count(c.id)` ignora `NULL`; `count(*)` contaria 1 para quem não tem chamadas. `AS "agentId"`
-precisa das aspas, senão o PostgreSQL deixa tudo minúsculo.
+> 🇺🇸 **Business impact.** The manager opens this screen all day. With more customers, each one waits longer.
 
-> 🇺🇸 **Task 3.2: dashboard queries.** *In the call center:* the manager's dashboard: how many calls each agent
-> took, how many are in each status, and the most recent ones. *Hints:* `count(c.id)` ignores `NULL`;
-> `count(*)` would count 1 for an agent with no calls. `AS "agentId"` needs the quotes.
-
----
-
-## Tarefa 3.3: tudo ou nada
-
-**O que é na central:** se algo falhar no meio de uma operação, o banco volta ao que era. Você escreve a
-função que cuida disso, e a próxima tarefa a usa.
-
-**Onde:** `src/infra/call-queries.ts`, função `withTransaction`
-
-> 🇺🇸 **Task 3.3: all or nothing.** *In the call center:* if something fails in the middle, the database goes
-> back to what it was. You write the function that takes care of it, and the next task uses it.
-
----
-
-## Tarefa 3.4: dois discadores, nenhuma ligação repetida
-
-**O que é na central:** com dois discadores ligados, os dois olham a fila ao mesmo tempo. Sem cuidado, **o
-cliente recebe duas ligações**. No projeto quem cuida da fila é o Bull; aqui você faz só com PostgreSQL,
-para saber comparar os dois na entrevista.
-
-**Onde:** `src/infra/call-queries.ts`, função `claimQueuedCalls`
-
-**Dica:** `WHERE id = ANY($1::uuid[])` aceita um array do JavaScript.
-
-> 🇺🇸 **Task 3.4: two dialers, no repeated call.** *In the call center:* with two dialers on, both look at the
-> queue at the same time. Without care, **the customer gets two calls**. In the project, Bull takes care of
-> the queue; here you do it with PostgreSQL alone, so you can compare both in the interview. *Hint:*
-> `WHERE id = ANY($1::uuid[])` accepts a JavaScript array.
-
----
-
-## ⭐ Tarefa 3.5: índices para 100 mil chamadas
-
-**O que é na central:** duas consultas rodam o tempo todo: "quais as próximas para discar?" e "qual o
-histórico deste número?". Sem índice, cada uma lê a tabela inteira.
-
-**Onde:** `db/migrations/002_indexes.sql`
-
-**Passo a passo**
-1. **Antes de escrever**, rode `npm run db:explain` e anote os dois tempos no COMECE-AQUI.
-2. Escreva os dois índices. Um índice **parcial** tem um `WHERE` no fim.
-3. Recrie tudo e compare:
-
-> 🇺🇸 **Task 3.5: indexes for 100,000 calls.** *In the call center:* two queries run all the time: "which are
-> the next to dial?" and "what is the history of this number?". Without an index, each one reads the whole
-> table. *Steps:* 1. **Before writing**, run `npm run db:explain` and write down both times. 2. Write the two
-> indexes. A **partial** index has a `WHERE` at the end. 3. Recreate everything and compare:
+**Veja acontecer** / *see it happen*
 
 ```bash
-npm run db:reset && npm run db:seed && npm run db:explain
+npm run next -- 3.1
 ```
+
+O teste pede 2 chamadas e conta 3 queries. A tela pede 20 e faz 21.
+
+> 🇺🇸 The test asks for 2 calls and counts 3 queries. The screen asks for 20 and makes 21.
+
+**Comece por** / *start at:* [`src/infra/call-queries.ts`](../src/infra/call-queries.ts)
+
+**Dica 1.** Procure um `await` dentro de um `for`.
+
+> 🇺🇸 **Hint 1.** Look for an `await` inside a `for`.
+
+<details><summary><b>Dica 2, quase a resposta</b> <i>Hint 2, almost the answer</i></summary>
+
+Um `LEFT JOIN agents a ON a.id = c.agent_id` traz o nome junto. Por que `LEFT`? Pense na chamada que ainda está na fila.
+
+> 🇺🇸 A `LEFT JOIN agents a ON a.id = c.agent_id` brings the name along. Why `LEFT`? Think of a call that is still in the queue.
+</details>
+
+<details><summary><b>Por que acontece (abra depois de resolver)</b> <i>Why it happens</i></summary>
+
+Cada query é rápida, mas a **viagem** até o banco se repete. Em outra máquina, com 1 ms por viagem, 100 linhas somam 100 ms só de rede. O nome disso é **N+1**, e ORMs criam sem você perceber.
+
+> 🇺🇸 Each query is fast, but the **trip** to the database repeats. On another machine, at 1 ms per trip, 100 rows add 100 ms of network alone. This is called **N+1**, and ORMs create it without you noticing.
+</details>
+
+<details><summary><b>Como contar ao CTO</b> <i>How to tell the CTO</i></summary>
+
+"Era N+1: 21 queries para uma tela. Um LEFT JOIN resolveu com uma. Para pegar isso antes, conto as queries no teste."
+
+> 🇺🇸 "It was N+1: 21 queries for one screen. A LEFT JOIN solved it with one. To catch it earlier, I count the queries in the test."
+</details>
+
+**Pronto quando** `npm run next -- 3.1` ficar verde. / *Done when it is green.*
 
 ---
 
-## Tarefa 3.6: exportar o relatório grande
+## ⭐ Chamado 3.2: Os atendentes somem e ninguém recebe chamadas
 
-**O que é na central:** o cliente quer todas as chamadas em CSV, e são 1 milhão. O jeito comum, com
-`OFFSET`, fica mais lento a cada página, porque o banco lê e joga fora tudo o que pula. Você começa cada
-página **depois do último id** da anterior.
+> 💬 "Cadastrei três atendentes. Quem ainda não atendeu não aparece, e por isso nunca recebe a primeira."
+>
+> 🇺🇸 **Ticket 3.2: The agents vanish and nobody gets calls.** "I registered three agents. Whoever has no calls yet is not listed, so they never get the first one."
 
-**Onde:** `src/infra/export-calls.ts`
+**Impacto no negócio.** Atendente contratado e parado custa salário. E sem ninguém na lista, a chamada atendida fica sem dono: o cliente diz "alô" e não há quem responda.
 
-**Meça.** A parte com `OFFSET` demora mesmo: é essa a lição.
+> 🇺🇸 **Business impact.** An agent who is hired and idle costs a salary. And with nobody in the list, the answered call has no owner: the customer says "hello" and nobody replies.
 
-> 🇺🇸 **Task 3.6: export the big report.** *In the call center:* the customer wants every call as CSV, and there
-> are 1 million. The common way, with `OFFSET`, gets slower on each page, because the database reads and
-> discards everything it skips. You start each page **after the last id** of the one before. **Measure it.**
-> The `OFFSET` part does take long: that is the lesson.
+**Veja acontecer** / *see it happen*
 
 ```bash
-npm run db:reset && npm run db:seed -- 1000000 && npm run demo:export
+npm run dev            # terminal 1
+npm run dev:worker     # terminal 2
+curl localhost:3000/reports/agents
 ```
+
+Com o banco novo, a lista vem vazia. Na tela, as chamadas atendidas aparecem com `atendente ?`.
+
+> 🇺🇸 With a new database, the list is empty. On the screen, answered calls show `agent ?`.
+
+**Comece por** / *start at:* [`src/infra/call-queries.ts`](../src/infra/call-queries.ts)
+
+**Dica 1.** A query usa `LEFT JOIN`, então deveria manter todo mundo. Quem está jogando as linhas fora depois?
+
+> 🇺🇸 **Hint 1.** The query uses `LEFT JOIN`, so it should keep everyone. Who is throwing rows away afterwards?
+
+<details><summary><b>Dica 2, quase a resposta</b> <i>Hint 2, almost the answer</i></summary>
+
+Para quem não tem chamadas, `c.status` é `NULL`, e `NULL = 'answered'` não é verdadeiro. Leve essa condição do `WHERE` para o `ON`.
+
+> 🇺🇸 For those without calls, `c.status` is `NULL`, and `NULL = 'answered'` is not true. Move that condition from `WHERE` to `ON`.
+</details>
+
+<details><summary><b>Por que acontece (abra depois de resolver)</b> <i>Why it happens</i></summary>
+
+O `ON` decide **o que combina**; o `WHERE` decide **o que fica**, depois do JOIN. Um filtro da tabela da direita no `WHERE` transforma o `LEFT JOIN` em `INNER JOIN`. E `count(c.id)` conta zero para quem só tem `NULL`; `count(*)` contaria um.
+
+> 🇺🇸 `ON` decides **what matches**; `WHERE` decides **what stays**, after the JOIN. A filter on the right table in `WHERE` turns a `LEFT JOIN` into an `INNER JOIN`. And `count(c.id)` counts zero for `NULL`; `count(*)` would count one.
+</details>
+
+<details><summary><b>Como contar ao CTO</b> <i>How to tell the CTO</i></summary>
+
+"O filtro no WHERE anulava o LEFT JOIN. O efeito era pior que um relatório errado: quem tinha zero chamadas nunca era escolhido, então continuava com zero."
+
+> 🇺🇸 "The filter in WHERE cancelled the LEFT JOIN. The effect was worse than a wrong report: whoever had zero calls was never chosen, so they stayed at zero."
+</details>
+
+**Pronto quando** `npm run next -- 3.2` ficar verde. / *Done when it is green.*
 
 ---
 
-## Ligue na API
+## ⭐ Chamado 3.3: O banco lê 100 mil linhas para achar 20
 
-Em `src/main.ts`, crie o pool e troque o repositório. Crie uma chamada, reinicie a API e busque de novo:
-ela continua lá.
+> 💬 "A CPU do banco vive em 90%, e a fila anda cada vez mais devagar."
+>
+> 🇺🇸 **Ticket 3.3: The database reads 100,000 rows to find 20.** "The database CPU is always at 90%, and the queue gets slower and slower."
 
-> 🇺🇸 **Plug it into the API.** In `src/main.ts`, create the pool and replace the repository. Create a call,
-> restart the API and read it again: it is still there.
+**Impacto no negócio.** O discador pergunta "quem é o próximo?" o tempo todo. Se cada pergunta lê a tabela inteira, a central liga cada vez menos conforme cresce.
 
-```ts
-const pool = createPool(config.databaseUrl);
-const calls = new CallService(new PostgresCallRepository(pool), events);
+> 🇺🇸 **Business impact.** The dialer asks "who is next?" all the time. If each question reads the whole table, the call center calls less and less as it grows.
+
+**Veja acontecer** / *see it happen*
+
+```bash
+npm run db:seed        # 100 mil chamadas / 100,000 calls
+npm run db:explain
 ```
 
-## Quebre de propósito
+`Seq Scan` e um tempo para cada consulta. **Anote os dois.**
 
-1. Na 3.4, tire só o `SKIP LOCKED`: o segundo discador espera o primeiro. Agora tire o `FOR UPDATE` inteiro:
-   os dois leem as **mesmas** chamadas, e o segundo só espera no `UPDATE`. O teste corta com um timeout. Em
-   produção, o que aconteceria depois do primeiro `COMMIT`?
-2. Na 3.2, mude o filtro de status do `ON` para o `WHERE`. Quem sumiu?
+> 🇺🇸 `Seq Scan` and a time for each query. **Write both down.**
 
-> 🇺🇸 **Break it.** 1. In 3.4, remove only `SKIP LOCKED`: the second dialer waits for the first. Now remove the
-> whole `FOR UPDATE`: both read the **same** calls, and the second only waits at the `UPDATE`. The test stops it
-> with a timeout. In production, what would happen after the first `COMMIT`? 2. In 3.2, move the status filter
-> from `ON` to `WHERE`. Who disappeared?
+**Comece por** / *start at:* [`db/migrations/002_indexes.sql`](../db/migrations/002_indexes.sql)
+
+**Dica 1.** **Esta é a peça para escrever do zero:** dois `CREATE INDEX`. Primeiro a coluna do `=`, depois a do `ORDER BY`. E, na primeira consulta, só 1% das linhas interessa: o índice precisa guardar as outras 99%?
+
+> 🇺🇸 **Hint 1.** **This is the piece to write from scratch:** two `CREATE INDEX`. First the `=` column, then the `ORDER BY` one. And in the first query only 1% of the rows matter: does the index need to store the other 99%?
+
+<details><summary><b>Dica 2, quase a resposta</b> <i>Hint 2, almost the answer</i></summary>
+
+A primeira pede um índice **parcial**: `CREATE INDEX nome ON calls (coluna) WHERE ...`. A segunda pede um índice **composto**, com duas colunas e `DESC`. Depois de escrever, recrie o banco: `npm run db:reset`, `npm run db:seed`, `npm run db:explain`. Uma migration que já rodou não roda de novo.
+
+> 🇺🇸 The first needs a **partial** index: `CREATE INDEX name ON calls (column) WHERE ...`. The second needs a **composite** index, with two columns and `DESC`. After writing it, recreate the database: `npm run db:reset`, `npm run db:seed`, `npm run db:explain`. A migration that already ran does not run again.
+</details>
+
+<details><summary><b>Por que acontece (abra depois de resolver)</b> <i>Why it happens</i></summary>
+
+O índice é uma lista já ordenada que aponta para as linhas. Com as colunas na ordem certa, o banco vai direto ao ponto e lê 20 linhas, sem ordenar nada. O preço: cada `INSERT` também atualiza os índices. Por isso não se cria um para cada coluna.
+
+> 🇺🇸 An index is an already sorted list that points to the rows. With the columns in the right order, the database goes straight to the spot and reads 20 rows, sorting nothing. The price: every `INSERT` also updates the indexes. That is why you do not create one per column.
+</details>
+
+<details><summary><b>Como contar ao CTO</b> <i>How to tell the CTO</i></summary>
+
+"Medi antes: ____ ms com Seq Scan. Com um índice parcial para a fila, ____ ms. Em produção eu criaria com CONCURRENTLY, para não travar a escrita na tabela."
+
+> 🇺🇸 "I measured first: ____ ms with a Seq Scan. With a partial index for the queue, ____ ms. In production I would create it with CONCURRENTLY, so it does not block writes to the table."
+</details>
+
+**Pronto quando** `npm run next -- 3.3` ficar verde. / *Done when it is green.*
+
+---
+
+## ⭐ Chamado 3.4: Dois discadores ligaram para a mesma pessoa
+
+> 💬 "Ligamos o segundo discador e os clientes começaram a receber ligação em dobro."
+>
+> 🇺🇸 **Ticket 3.4: Two dialers called the same person.** "We turned on the second dialer and customers started getting double calls."
+
+**Impacto no negócio.** Ligar duas vezes ao mesmo tempo irrita quem compra e pode virar reclamação formal contra o cliente da plataforma.
+
+> 🇺🇸 **Business impact.** Calling twice at the same time annoys the buyer and may become a formal complaint against the platform's customer.
+
+**Veja acontecer** / *see it happen*
+
+```bash
+npm run demo:claim
+```
+
+Dois discadores, 60 pessoas, e algumas recebem mais de uma ligação. Rode de novo: o número muda, porque depende do momento.
+
+> 🇺🇸 Two dialers, 60 people, and some get more than one call. Run it again: the number changes, because it depends on timing.
+
+**Comece por** / *start at:* [`src/infra/call-queries.ts`](../src/infra/call-queries.ts)
+
+**Dica 1.** No projeto, quem cuida da fila é o Bull. Esta função é a fila reserva, só com PostgreSQL. Entre o `SELECT` e o `UPDATE` existe um intervalo. O que o outro discador lê nesse momento?
+
+> 🇺🇸 **Hint 1.** In this project, Bull takes care of the queue. This function is the backup queue, with PostgreSQL only. Between the `SELECT` and the `UPDATE` there is a gap. What does the other dialer read at that moment?
+
+<details><summary><b>Dica 2, quase a resposta</b> <i>Hint 2, almost the answer</i></summary>
+
+`FOR UPDATE` no fim do `SELECT` tranca as linhas lidas até o fim da transação. Só isso faria o segundo discador esperar. `SKIP LOCKED` faz ele pular as trancadas.
+
+> 🇺🇸 `FOR UPDATE` at the end of the `SELECT` locks the rows until the transaction ends. That alone would make the second dialer wait. `SKIP LOCKED` makes it skip the locked ones.
+</details>
+
+<details><summary><b>Por que acontece (abra depois de resolver)</b> <i>Why it happens</i></summary>
+
+Isso é uma **condição de corrida**: ler, decidir e escrever não é uma operação só. Nenhum `if` no Node resolve, porque são dois processos. A trava precisa estar no lugar que os dois dividem: o banco.
+
+> 🇺🇸 This is a **race condition**: read, decide and write is not a single operation. No `if` in Node solves it, because there are two processes. The lock must be in the place both share: the database.
+</details>
+
+<details><summary><b>Como contar ao CTO</b> <i>How to tell the CTO</i></summary>
+
+"Com FOR UPDATE SKIP LOCKED o PostgreSQL vira uma fila simples e transacional. Prefiro o Bull quando preciso de backoff, agendamento e muito volume; prefiro o banco quando o job precisa ser salvo junto com o dado."
+
+> 🇺🇸 "With FOR UPDATE SKIP LOCKED, PostgreSQL becomes a simple, transactional queue. I prefer Bull when I need backoff, scheduling and high volume; I prefer the database when the job must be saved together with the data."
+</details>
+
+**Pronto quando** `npm run next -- 3.4` ficar verde. / *Done when it is green.*
+
+---
+
+## Chamado 3.5: A busca mostrou chamadas de outros números
+
+> 💬 "Um teste de segurança digitou um texto estranho na busca e viu tudo."
+>
+> 🇺🇸 **Ticket 3.5: The search showed calls of other numbers.** "A security test typed a strange text in the search and saw everything."
+
+**Impacto no negócio.** Um cliente vê as chamadas de outro. É vazamento de dados pessoais, o tipo de falha que encerra contratos.
+
+> 🇺🇸 **Business impact.** One customer sees the calls of another. It is a personal data leak, the kind of failure that ends contracts.
+
+**Veja acontecer** / *see it happen*
+
+```bash
+curl "localhost:3000/reports/by-number?to=x'%20OR%20'1'='1"
+```
+
+O número `x' OR '1'='1` não existe, e mesmo assim vem a lista de todo mundo.
+
+> 🇺🇸 The number `x' OR '1'='1` does not exist, and yet everyone's list comes back.
+
+**Comece por** / *start at:* [`src/infra/call-queries.ts`](../src/infra/call-queries.ts)
+
+**Dica 1.** Escreva em um papel o SQL final depois que o texto entra nele. Quem fechou as aspas?
+
+> 🇺🇸 **Hint 1.** Write on paper the final SQL after the text gets into it. Who closed the quotes?
+
+<details><summary><b>Dica 2, quase a resposta</b> <i>Hint 2, almost the answer</i></summary>
+
+Use `$1` no SQL e mande o valor separado: `db.query(sql, [number])`. É o que todas as outras consultas do arquivo fazem.
+
+> 🇺🇸 Use `$1` in the SQL and send the value separately: `db.query(sql, [number])`. Every other query in the file does that.
+</details>
+
+<details><summary><b>Por que acontece (abra depois de resolver)</b> <i>Why it happens</i></summary>
+
+Ao colar o texto, o dado virou **código**. Com parâmetro, o banco recebe o comando e o valor por caminhos separados, e o valor nunca é lido como SQL. Escapar aspas na mão não é solução: sempre falta um caso.
+
+> 🇺🇸 By gluing the text, data became **code**. With a parameter, the database receives the command and the value separately, and the value is never read as SQL. Escaping quotes by hand is not a solution: there is always a missing case.
+</details>
+
+<details><summary><b>Como contar ao CTO</b> <i>How to tell the CTO</i></summary>
+
+"Era SQL injection. Sempre parametrizo. Onde não dá, como nome de coluna em um ORDER BY, escolho de uma lista fixa."
+
+> 🇺🇸 "It was SQL injection. I always use parameters. Where that is impossible, such as a column name in ORDER BY, I pick from a fixed list."
+</details>
+
+**Pronto quando** `npm run next -- 3.5` ficar verde. / *Done when it is green.*
+
+---
+
+## Chamado 3.6: Depois de alguns erros, a API para
+
+> 💬 "Sempre depois de uns 10 erros, nada mais responde. Reiniciar resolve."
+>
+> 🇺🇸 **Ticket 3.6: After some errors, the API stops.** "Always after some 10 errors, nothing answers. A restart fixes it."
+
+**Impacto no negócio.** A central para de repente, e "reiniciar resolve" vira rotina de madrugada.
+
+> 🇺🇸 **Business impact.** The call center stops all of a sudden, and "a restart fixes it" becomes a nightly routine.
+
+**Veja acontecer** / *see it happen*
+
+```bash
+npm run next -- 3.6
+```
+
+Depois de um erro, uma conexão fica presa. O pool tem 10: no décimo erro, acabou.
+
+> 🇺🇸 After an error, a connection stays stuck. The pool has 10: at the tenth error, it is over.
+
+**Comece por** / *start at:* [`src/infra/call-queries.ts`](../src/infra/call-queries.ts)
+
+**Dica 1.** Siga o caminho do erro linha por linha. Em que momento a conexão volta para o pool?
+
+> 🇺🇸 **Hint 1.** Follow the error path line by line. At what moment does the connection go back to the pool?
+
+<details><summary><b>Dica 2, quase a resposta</b> <i>Hint 2, almost the answer</i></summary>
+
+`finally` roda nos dois casos, com `return` ou com `throw`. Ponha `client.release()` lá, uma vez só.
+
+> 🇺🇸 `finally` runs in both cases, with `return` or with `throw`. Put `client.release()` there, only once.
+</details>
+
+<details><summary><b>Por que acontece (abra depois de resolver)</b> <i>Why it happens</i></summary>
+
+O pool empresta conexões. Quem não devolve causa um **vazamento**, e os próximos pedidos esperam para sempre, sem erro no log. Todo recurso emprestado (conexão, arquivo, trava) pede `finally`.
+
+> 🇺🇸 The pool lends connections. Whoever does not return them causes a **leak**, and the next requests wait forever, with no error in the log. Every borrowed resource (connection, file, lock) needs a `finally`.
+</details>
+
+<details><summary><b>Como contar ao CTO</b> <i>How to tell the CTO</i></summary>
+
+"A pista era o número: parava sempre depois de 10 erros, e o pool tem 10. Além do finally, eu configuraria connectionTimeoutMillis, para falhar com um erro claro em vez de esperar para sempre."
+
+> 🇺🇸 "The clue was the number: it always stopped after 10 errors, and the pool has 10. Besides the finally, I would set connectionTimeoutMillis, to fail with a clear error instead of waiting forever."
+</details>
+
+**Pronto quando** `npm run next -- 3.6` ficar verde. / *Done when it is green.*
+
+---
+
+## Chamado 3.7: A exportação começa rápida e vai parando
+
+> 💬 "Exportar 1 milhão de chamadas leva mais de meia hora em alguns clientes."
+>
+> 🇺🇸 **Ticket 3.7: The export starts fast and slows to a crawl.** "Exporting 1 million calls takes over half an hour for some customers."
+
+**Impacto no negócio.** Clientes grandes exportam tudo no fim do mês. O relatório que não termina pesa no banco de todos.
+
+> 🇺🇸 **Business impact.** Big customers export everything at the end of the month. A report that never ends weighs on everyone's database.
+
+**Veja acontecer** / *see it happen*
+
+```bash
+npm run db:seed -- 300000
+npm run demo:export
+```
+
+Cada décimo do arquivo demora mais que o anterior. Compare o primeiro com o último.
+
+> 🇺🇸 Each tenth of the file takes longer than the previous one. Compare the first with the last.
+
+**Comece por** / *start at:* [`src/infra/export-calls.ts`](../src/infra/export-calls.ts)
+
+**Dica 1.** Para entregar a página 100, o que o banco faz com as 99 anteriores?
+
+> 🇺🇸 **Hint 1.** To deliver page 100, what does the database do with the previous 99?
+
+<details><summary><b>Dica 2, quase a resposta</b> <i>Hint 2, almost the answer</i></summary>
+
+Em vez de "pule 990 mil linhas", diga "continue **depois deste id**": `WHERE id > $1 ORDER BY id LIMIT $2`. Guarde o id da última linha a cada página. Comece com um uuid só de zeros.
+
+> 🇺🇸 Instead of "skip 990,000 rows", say "continue **after this id**": `WHERE id > $1 ORDER BY id LIMIT $2`. Keep the id of the last row of each page. Start with a uuid of zeros.
+</details>
+
+<details><summary><b>Por que acontece (abra depois de resolver)</b> <i>Why it happens</i></summary>
+
+`OFFSET` lê e joga fora tudo o que vem antes, então cada página custa mais. A paginação por chave (**keyset**) entra direto no ponto certo do índice, e todas custam o mesmo. Repare também no `async function*`: a rota só busca a próxima página quando o navegador consumiu a anterior. É backpressure de novo, agora na saída.
+
+> 🇺🇸 `OFFSET` reads and throws away everything before it, so each page costs more. **Keyset** pagination enters right at the correct point of the index, and every page costs the same. Notice the `async function*` too: the route only fetches the next page when the browser has consumed the previous one. It is backpressure again, now on the way out.
+</details>
+
+<details><summary><b>Como contar ao CTO</b> <i>How to tell the CTO</i></summary>
+
+"Exportar ficou linear: de ____ s para ____ s. O preço do keyset é não poder pular direto para a página 57, mas uma exportação não precisa disso."
+
+> 🇺🇸 "The export became linear: from ____ s to ____ s. The price of keyset is that you cannot jump straight to page 57, but an export does not need that."
+</details>
+
+**Pronto quando** `npm run next -- 3.7` ficar verde. / *Done when it is green.*
+
+---
 
 ## Perguntas do CTO
+
+Responda em voz alta antes de abrir. A fórmula: **definição curta, exemplo deste projeto, um trade-off.**
+
+> 🇺🇸 **CTO questions.** Answer out loud before opening. The formula: **short definition, an example from this project, one trade-off.**
 
 Responda em voz alta antes de abrir. A fórmula: **definição curta, exemplo deste projeto, um trade-off.**
 

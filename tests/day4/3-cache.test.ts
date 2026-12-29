@@ -3,6 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SimpleCalls } from '../../src/application/simple-calls.js';
 import { createApp } from '../../src/http/app.js';
+import type { Reports } from '../../src/http/report-routes.js';
 import { SUMMARY_KEY, SummaryCache } from '../../src/infra/summary-cache.js';
 import { createTestRedis } from '../support/infra.js';
 
@@ -14,7 +15,7 @@ beforeAll(async () => {
 beforeEach(() => redis.flushdb());
 afterAll(() => redis?.disconnect());
 
-describe('4.3 SummaryCache (cache-aside)', () => {
+describe('4.5 SummaryCache (cache-aside)', () => {
   it('vai ao banco uma vez e depois responde pelo Redis | goes to the database once and then answers from Redis', async () => {
     const load = vi.fn(async () => summary);
     const cache = new SummaryCache(redis, load, 30);
@@ -46,7 +47,7 @@ describe('4.3 SummaryCache (cache-aside)', () => {
   });
 
   it('GET /reports/summary mostra o resumo | GET /reports/summary exposes it', async () => {
-    const res = await request(createApp({ calls: new SimpleCalls(), summary: async () => summary })).get(
+    const res = await request(createApp({ calls: new SimpleCalls(), reports: { summary: async () => summary } as unknown as Reports })).get(
       '/reports/summary',
     );
     expect(res.status).toBe(200);

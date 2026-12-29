@@ -6,6 +6,7 @@ export interface AgentWorkload {
   agentId: number;
   extension: string;
   answered: number;
+  lastCallAt: Date | null;
 }
 
 export interface RecentCall {
@@ -15,63 +16,100 @@ export interface RecentCall {
   agentName: string | null;
 }
 
-/**
- * TAREFA 3.2: chamadas atendidas por atendente, em ordem de id. Quem tem zero também
- * aparece. Qual JOIN? E o filtro de status vai no ON ou no WHERE? count() volta como
- * texto: use ::int.
- *
- * TASK 3.2: answered calls per agent, ordered by id. An agent with zero also appears.
- * Which JOIN? And does the status filter go in ON or in WHERE? count() comes back as
- * text: use ::int.
- */
+/** Quantas chamadas cada atendente pegou. / How many calls each agent took. */
 export async function agentWorkload(db: Queryable): Promise<AgentWorkload[]> {
-  throw new Error('TODO 3.2');
+  const { rows } = await db.query<AgentWorkload>(
+    `SELECT a.id AS "agentId", a.extension, count(c.id)::int AS answered,
+            max(c.created_at) AS "lastCallAt"
+       FROM agents a
+       LEFT JOIN calls c ON c.agent_id = a.id
+      WHERE c.status = 'answered'
+      GROUP BY a.id
+      ORDER BY a.id`,
+  );
+  return rows;
 }
 
-/**
- * TAREFA 3.2: todas as contagens em uma query só. Procure: count(*) FILTER (WHERE ...).
- * TASK 3.2: all the counts in one query. Look up: count(*) FILTER (WHERE ...).
- */
+/** Quantas em cada status. / How many in each status. */
 export async function statusSummary(db: Queryable): Promise<StatusSummary> {
-  throw new Error('TODO 3.2');
+  const { rows } = await db.query<StatusSummary>(
+    `SELECT count(*)::int AS total,
+            count(*) FILTER (WHERE status = 'queued')::int   AS queued,
+            count(*) FILTER (WHERE status = 'dialing')::int  AS dialing,
+            count(*) FILTER (WHERE status = 'answered')::int AS answered,
+            count(*) FILTER (WHERE status = 'failed')::int   AS failed
+       FROM calls`,
+  );
+  return rows[0] as StatusSummary;
 }
 
-/**
- * TAREFA 3.2: as chamadas mais recentes com o nome do atendente, em UMA query. Buscar o
- * atendente dentro de um laço seria o problema N+1.
- *
- * TASK 3.2: the most recent calls with the agent's name, in ONE query. Looking for the
- * agent inside a loop would be the N+1 problem.
- */
+/** As últimas chamadas, com o nome do atendente. / The latest calls, with the agent name. */
 export async function recentCalls(db: Queryable, limit: number): Promise<RecentCall[]> {
-  throw new Error('TODO 3.2');
+  const { rows: calls } = await db.query<RecentCall & { agentId: number | null }>(
+    `SELECT id, to_number AS "to", status, agent_id AS "agentId"
+       FROM calls
+      ORDER BY created_at DESC
+      LIMIT $1`,
+    [limit],
+  );
+
+  const result: RecentCall[] = [];
+  for (const { agentId, ...call } of calls) {
+    const agent = await db.query<{ name: string }>('SELECT name FROM agents WHERE id = $1', [agentId]);
+    result.push({ ...call, agentName: agent.rows[0]?.name ?? null });
+  }
+  return result;
 }
 
-/**
- * TAREFA 3.3: BEGIN, rode `work`, COMMIT e devolva o resultado. Se der erro: ROLLBACK e
- * lance o erro de novo. Em todos os casos: client.release(). Use UM client de
- * pool.connect(): com pool.query, cada comando pode cair em uma conexão diferente.
- *
- * TASK 3.3: BEGIN, run `work`, COMMIT and return the result. On an error: ROLLBACK and
- * throw it again. In every case: client.release(). Use ONE client from pool.connect():
- * with pool.query, each command may use a different connection.
- */
+/** O histórico de um número. / The history of one number. */
+export async function callsByNumber(db: Queryable, number: string): Promise<RecentCall[]> {
+  const { rows } = await db.query<RecentCall>(
+    `SELECT c.id, c.to_number AS "to", c.status, a.name AS "agentName"
+       FROM calls c
+       LEFT JOIN agents a ON a.id = c.agent_id
+      WHERE c.to_number = '${number}'
+      ORDER BY c.created_at DESC
+      LIMIT 20`,
+  );
+  return rows;
+}
+
+/** Tudo ou nada: se `work` falhar, o banco volta ao que era. / All or nothing. */
 export async function withTransaction<T>(
   pool: pg.Pool,
   work: (client: pg.PoolClient) => Promise<T>,
 ): Promise<T> {
-  throw new Error('TODO 3.3');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    client.release();
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  }
 }
 
 /**
- * TAREFA 3.4: reserve as `limit` chamadas mais antigas da fila: marque como dialing, some
- * 1 em attempts e devolva os ids. Dois discadores nunca pegam a mesma chamada e nenhum
- * espera o outro: FOR UPDATE SKIP LOCKED.
- *
- * TASK 3.4: claim the `limit` oldest calls in the queue: mark them as dialing, add 1 to
- * attempts and return their ids. Two dialers never take the same call and neither waits
- * for the other: FOR UPDATE SKIP LOCKED.
+ * A fila reserva, só com PostgreSQL: separa as próximas chamadas para UM discador.
+ * Use dentro de uma transação.
+ * The backup queue, with PostgreSQL only: takes the next calls for ONE dialer.
+ * Use it inside a transaction.
  */
 export async function claimQueuedCalls(client: Queryable, limit: number): Promise<string[]> {
-  throw new Error('TODO 3.4');
+  const { rows } = await client.query<{ id: string }>(
+    `SELECT id FROM calls
+      WHERE status = 'queued'
+      ORDER BY created_at
+      LIMIT $1`,
+    [limit],
+  );
+  const ids = rows.map((row) => row.id);
+  await client.query(
+    `UPDATE calls SET status = 'dialing', attempts = attempts + 1 WHERE id = ANY($1::uuid[])`,
+    [ids],
+  );
+  return ids;
 }

@@ -4,9 +4,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createDialProcessor } from '../../src/dialer/dial-processor.js';
 import { DIAL_QUEUE, enqueueDial, type DialJob } from '../../src/dialer/dial-queue.js';
 import { CallEvents, type CallEvent } from '../../src/domain/call-events.js';
-import { Call } from '../../src/domain/call.js';
+import { Call, MAX_ATTEMPTS } from '../../src/domain/call.js';
 import type { DialResult } from '../../src/domain/telephony-provider.js';
+import type { CallSnapshot } from '../../src/calls-api.js';
 import { InMemoryCallRepository } from '../../src/infra/in-memory-call-repository.js';
+import { LegacyTrunkAdapter } from '../../src/infra/legacy-trunk-adapter.js';
 import { createTestRedis, waitFor } from '../support/infra.js';
 
 const answered: DialResult = { outcome: 'answered' };
@@ -38,7 +40,31 @@ function setup(...results: (DialResult | Error)[]) {
   return { repository, published, dial, processor, snapshot, queued };
 }
 
-describe('4.1 dial processor (no Redis needed)', () => {
+describe('4.1 the same job twice', () => {
+  it('é idempotente: o mesmo job duas vezes liga uma vez só | is idempotent: the same job delivered twice dials once', async () => {
+    const t = setup(answered);
+    const call = await t.queued();
+    const job = { data: { callId: call.id } };
+
+    await t.processor(job);
+    expect(await t.processor(job)).toBe('skipped');
+    expect(t.dial).toHaveBeenCalledOnce();
+    expect(t.published).toHaveLength(1);
+  });
+
+  it('uma chamada que falhou de vez também não disca de novo | a call that failed for good is not dialed again either', async () => {
+    const t = setup(answered);
+    const call = await t.queued();
+    call.startDialing();
+    call.fail('busy');
+    await t.repository.save(call);
+
+    expect(await t.processor({ data: { callId: call.id } })).toBe('skipped');
+    expect(t.dial).not.toHaveBeenCalled();
+  });
+});
+
+describe('base dial processor', () => {
   it('atendeu: entrega a um atendente e avisa | answers the call, gives it to an agent and publishes the event', async () => {
     const t = setup(answered);
     const call = await t.queued();
@@ -85,23 +111,15 @@ describe('4.1 dial processor (no Redis needed)', () => {
     expect(t.published).toEqual([{ type: 'call.failed', callId: call.id }]);
   });
 
-  it('é idempotente: o mesmo job duas vezes liga uma vez só | is idempotent: the same job delivered twice dials once', async () => {
-    const t = setup(answered);
-    const call = await t.queued();
-    const job = { data: { callId: call.id } };
-
-    await t.processor(job);
-    expect(await t.processor(job)).toBe('skipped');
-    expect(t.dial).toHaveBeenCalledOnce();
-    expect(t.published).toHaveLength(1);
-  });
-
   it('ignora uma chamada que não existe | skips a call that does not exist', async () => {
     const t = setup();
     expect(await t.processor({ data: { callId: 'unknown' } })).toBe('skipped');
     expect(t.dial).not.toHaveBeenCalled();
   });
 
+});
+
+describe('4.3 a dialer died in the middle of a call', () => {
   it('recupera a chamada de um worker que morreu no meio | recovers a call left "dialing" by a worker that crashed', async () => {
     const t = setup(answered);
     const call = await t.queued();
@@ -120,6 +138,21 @@ describe('4.1 dial processor (no Redis needed)', () => {
     expect(await t.processor({ data: { callId: call.id } })).toBe('failed');
     expect(t.dial).not.toHaveBeenCalled();
     expect((await t.snapshot(call.id))?.status).toBe('failed');
+  });
+});
+
+describe('4.6 the person declined', () => {
+  it('SIP 603 vira "declined" | SIP 603 becomes "declined"', async () => {
+    const adapter = new LegacyTrunkAdapter({ placeCall: (_from, _to, callback) => callback(null, 603) });
+    expect(await adapter.dial({} as CallSnapshot)).toEqual({ outcome: 'failed', reason: 'declined' });
+  });
+
+  it('quem recusou não recebe outra ligação | whoever declined does not get another call', async () => {
+    const t = setup({ outcome: 'failed', reason: 'declined' });
+    const call = await t.queued();
+    expect(await t.processor({ data: { callId: call.id } })).toBe('failed');
+    expect(await t.snapshot(call.id)).toMatchObject({ status: 'failed', failureReason: 'declined', attempts: 1 });
+    expect(t.published).toEqual([{ type: 'call.failed', callId: call.id }]);
   });
 });
 
@@ -148,10 +181,11 @@ describe('4.2 with a real queue', () => {
     expect(await queue.getWaitingCount()).toBe(1);
   });
 
-  it('pede 3 tentativas com backoff exponencial | asks for 3 attempts with exponential backoff', async () => {
+  it('a fila tenta tantas vezes quanto a regra da chamada permite | the queue tries as many times as the rule of the call allows', async () => {
     await enqueueDial(queue, 'call-1', 500);
     const job = await queue.getJob('call-1');
-    expect(job?.opts).toMatchObject({ attempts: 3, backoff: { type: 'exponential', delay: 500 } });
+    expect(job?.opts).toMatchObject({ backoff: { type: 'exponential', delay: 500 } });
+    expect(job?.opts.attempts, 'tentativas na fila / attempts in the queue').toBe(MAX_ATTEMPTS);
   });
 
   it('ocupado, ocupado, atendeu: tenta até conseguir | busy, busy, answered: retries until it works', async () => {

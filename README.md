@@ -8,7 +8,7 @@ discador liga, tenta de novo se der ocupado e entrega a chamada a um atendente. 
 > calls, tries again if the line is busy and hands the call to an agent. The telephony is
 > **simulated**: no real phone rings.
 
-`Node.js` · `TypeScript` · `PostgreSQL` · `Redis` · `BullMQ` · `Docker` · `WebSocket` · `RabbitMQ`
+`Node.js` · `TypeScript` · `PostgreSQL` · `Redis` · `BullMQ` · `Docker` · `React` · `WebSocket` · `RabbitMQ`
 
 ## Objetivo
 
@@ -16,13 +16,18 @@ Praticar, em um sistema pequeno, os problemas que uma plataforma de telefonia te
 muitas chamadas ao mesmo tempo, falhas da operadora, relatórios grandes e trabalho que não pode se
 perder nem se repetir.
 
-É um projeto de estudo guiado por testes: o roteiro e os testes vieram prontos, e a implementação é
-o exercício.
+É um projeto de estudo. O sistema foi entregue funcionando, **com problemas reais colocados de propósito**. O
+exercício é o do dia a dia: receber a reclamação, reproduzir, achar a causa, consertar e provar com um teste. Os
+consertos aparecem no histórico de commits.
 
-> 🇺🇸 **Goal:** practice, in a small system, the problems a telephony platform has every day: many
-> calls at once, provider failures, big reports, and work that must not be lost or repeated. It is a
-> study project driven by tests: the script and the tests came ready, and the implementation is the
-> exercise.
+> 🇺🇸 **Goal:** practice, in a small system, the problems a telephony platform has every day: many calls at once, provider
+> failures, big reports, and work that must not be lost or repeated. It is a study project. The system was delivered
+> working, **with real problems planted on purpose**. The exercise is the daily job: get the complaint, reproduce it,
+> find the cause, fix it and prove it with a test. The fixes are in the commit history.
+
+**[Os chamados e o roteiro](COMECE-AQUI.md)** · **[O modelo de negócio](docs/0-o-negocio.md)**
+
+> 🇺🇸 The tickets and the plan · the business model
 
 ## O caminho de uma chamada
 
@@ -35,6 +40,7 @@ flowchart LR
   D -->|4. liga| T[Operadora simulada]
   T -->|atendeu / ocupado| D
   D -->|5. salva o resultado| P
+  D -->|6. avisa| S[Painel em React]
   D -.->|ocupado: espera e tenta de novo| R
 ```
 
@@ -60,13 +66,13 @@ flowchart LR
 | **Discador** (worker) | pega chamadas da fila e liga | `npm run dev:worker` |
 | **PostgreSQL** | guarda chamadas, atendentes e histórico | `npm run infra:up` |
 | **Redis** | guarda a fila e o cache do resumo | `npm run infra:up` |
-| **Painel ao vivo** (extra) | mostra no navegador o que está acontecendo | `npm run demo:live` |
+| **Tela em React** | a central ao vivo e os problemas desenhados | junto com a API / with the API |
 | **RabbitMQ** (extra) | avisa cobrança e relatórios que a chamada acabou | `npm run infra:extras` |
 
 > 🇺🇸 **What runs:** the **API** receives calls, CSV campaigns and report requests. The **dialer**
 > (worker) takes calls from the queue and dials. **PostgreSQL** stores calls, agents and history.
-> **Redis** holds the queue and the summary cache. Extras: a **live dashboard** in the browser, and
-> **RabbitMQ** telling billing and reports that a call ended.
+> **Redis** holds the queue and the summary cache. The **React screen** shows the live call
+> center and the problems, drawn. Extra: **RabbitMQ** tells billing and reports that a call ended.
 
 ### Rotas
 
@@ -76,8 +82,12 @@ flowchart LR
 | `GET /calls/:id` | ver como ela está | see how it is going |
 | `POST /campaigns` | importar uma lista em CSV | import a CSV list |
 | `GET /reports/summary` | quantas em cada status | how many in each status |
-| `GET /reports/quality?calls=1000` | qualidade da voz, sem travar a API | voice quality, without blocking the API |
-| `GET /reports/quality-blocking?calls=1000` | o mesmo, do jeito errado, para comparar | the same, the wrong way, to compare |
+| `GET /reports/recent` | as últimas 20 chamadas | the latest 20 calls |
+| `GET /reports/agents` | quantas cada atendente pegou | how many each agent took |
+| `GET /reports/by-number?to=1101` | o histórico de um número | the history of one number |
+| `GET /reports/calls.csv` | exportar tudo, em stream | export everything, as a stream |
+| `GET /reports/quality?calls=1000` | qualidade da voz | voice quality |
+| `GET /reports/quality-blocking?calls=1000` | o mesmo, sempre na thread principal, para comparar | the same, always on the main thread, to compare |
 | `GET /health` | a API está viva? | is the API alive? |
 
 ## Como rodar
@@ -91,28 +101,20 @@ npm install
 npm run infra:up       # PostgreSQL e Redis
 npm run db:migrate     # cria as tabelas / creates the tables
 
-npm run dev            # terminal 1: API
+npm run dev            # terminal 1: API e tela em / API and screen at http://localhost:3000
 npm run dev:worker     # terminal 2: discador / dialer
 npm run demo:call      # terminal 3: cria uma chamada e acompanha / creates a call and follows it
 ```
 
-O resultado do último comando, com o projeto completo:
+Só quer ver a tela? `npm run dev:memory` funciona sem Docker, mas ninguém disca.
 
-> 🇺🇸 The result of the last command, with the project complete:
-
-```
-+5511990000000  ⏳ na fila / queued  tentativas / attempts: 0
-+5511990000000  📞 discando / dialing  tentativas / attempts: 1
-+5511990000000  ✅ atendida / answered  tentativas / attempts: 1
-```
-
-**Ainda construindo?** Comece por **[COMECE-AQUI.md](COMECE-AQUI.md)**: são 25 tarefas pequenas, e
-cada uma é uma peça desta central.
-
-> 🇺🇸 **Still building it?** Start with **[COMECE-AQUI.md](COMECE-AQUI.md)**: 25 small tasks, each one
-> a piece of this call center.
+> 🇺🇸 Just want to see the screen? `npm run dev:memory` works without Docker, but nobody dials.
 
 ## Decisões
+
+O desenho que o sistema segue. Alguns chamados são justamente lugares onde o código fugia dele.
+
+> 🇺🇸 The design the system follows. Some tickets are exactly places where the code had drifted from it.
 
 | Decisão | Por quê | Why |
 |---|---|---|
@@ -135,7 +137,8 @@ src/dialer/       fila e discador / queue and dialer
 src/campaigns/    importação de CSV / CSV import
 src/reports/      relatório pesado / heavy report
 src/history/      histórico em lotes / history in batches
-src/realtime/     extra: WebSocket
+src/realtime/     WebSocket
+web/              a tela em React e SASS / the screen in React and SASS
 src/messaging/    extra: RabbitMQ
 src/main.ts       início da API / API start
 src/worker.ts     início do discador / dialer start
@@ -146,8 +149,10 @@ tests/            testes, um grupo por dia / tests, one group per day
 
 ```bash
 npm test           # tudo, precisa do Docker / everything, needs Docker
-npm run progress   # resumo por tarefa / summary by task
+npm run progress   # resumo por chamado / summary by ticket
 ```
+
+Um teste vermelho é um chamado ainda aberto. / *A red test is a ticket still open.*
 
 Unitários para as regras, integração com PostgreSQL e Redis de verdade, e um de aceitação que segue
 uma chamada do pedido até o atendimento.

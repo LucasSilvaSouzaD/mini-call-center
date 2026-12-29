@@ -2,8 +2,8 @@ import type { HistoryEntry } from '../history/call-history.js';
 import type { Queryable } from './db.js';
 
 /**
- * PRONTO. Grava muitos eventos do histórico com UM INSERT.
- * GIVEN. Stores many history events with ONE INSERT.
+ * Grava muitos eventos do histórico com UM INSERT.
+ * Stores many history events with ONE INSERT.
  */
 export async function saveHistory(db: Queryable, entries: HistoryEntry[]): Promise<void> {
   await db.query(

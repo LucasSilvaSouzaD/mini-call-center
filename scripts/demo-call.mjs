@@ -17,7 +17,7 @@ async function follow(n) {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ from: '1000', to }),
   });
-  if (res.status !== 201) throw new Error(`POST /calls respondeu / answered ${res.status}. (tarefa / task 1.1)`);
+  if (res.status !== 201) throw new Error(`POST /calls respondeu / answered ${res.status}. Veja o terminal da API / Check the API terminal`);
   const { id } = await res.json();
 
   let last = '';
@@ -30,7 +30,7 @@ async function follow(n) {
     if (call.status === 'answered' || call.status === 'failed') return;
     await new Promise((r) => setTimeout(r, 100));
   }
-  console.log(`${to}  ainda na fila: o discador está ligado? (Dia 4) / still queued: is the dialer on? (Day 4)`);
+  console.log(`${to}  ainda na fila: o discador está ligado? / still queued: is the dialer on?`);
 }
 
 try {

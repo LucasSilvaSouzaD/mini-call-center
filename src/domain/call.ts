@@ -1,68 +1,77 @@
+import { randomUUID } from 'node:crypto';
 import type { CallSnapshot, CallStatus, NewCall } from '../calls-api.js';
+import { InvalidTransitionError } from '../errors.js';
+import { PhoneNumber } from './phone-number.js';
 
+/** Quantas vezes ligamos para a mesma pessoa. / How many times we call the same person. */
 export const MAX_ATTEMPTS = 3;
 
 /**
- * TAREFA 2.1: o coração da central. Toda regra sobre uma chamada mora aqui.
+ * Uma chamada e suas regras. No DDD, é a raiz do agregado: toda mudança passa por aqui.
+ * A call and its rules. In DDD, it is the aggregate root: every change goes through here.
  *
- *   queued ──startDialing──▶ dialing ──answer──▶ answered   (fim / final)
- *     ▲                        │  │
- *     └────────requeue─────────┘  └────fail────▶ failed     (fim / final)
- *
- *   - startDialing soma 1 em attempts
- *   - requeue só vale se canRetry (attempts menor que MAX_ATTEMPTS)
- *   - qualquer outro caminho lança InvalidTransitionError e não muda nada
- *   - ninguém de fora muda o estado: sem setters, e toSnapshot() devolve uma cópia
- *
- * TASK 2.1: the heart of the call center. Every rule about a call lives here.
- *   - startDialing adds 1 to attempts
- *   - requeue is only valid if canRetry (attempts below MAX_ATTEMPTS)
- *   - any other path throws InvalidTransitionError and changes nothing
- *   - nobody outside changes the state: no setters, and toSnapshot() returns a copy
+ *   queued ──startDialing──▶ dialing ──answer──▶ answered (fim / end)
+ *     ▲                        │ └─────fail────▶ failed   (fim / end)
+ *     └───────requeue──────────┘
  */
 export class Call {
-  // Receba o estado aqui e guarde como private. / Receive the state here and keep it private.
-  private constructor() {}
+  private constructor(private readonly state: CallSnapshot) {}
 
-  /** Valida (ValidationError) e devolve uma chamada nova. / Validates and returns a new call. */
   static create(input: NewCall, now: Date = new Date()): Call {
-    throw new Error('TODO 2.1');
+    return new Call({
+      id: randomUUID(),
+      from: PhoneNumber.parse(input.from).value,
+      to: PhoneNumber.parse(input.to).value,
+      status: 'queued',
+      attempts: 0,
+      agentId: null,
+      failureReason: null,
+      createdAt: now.toISOString(),
+    });
   }
 
-  /** Refaz uma chamada que veio do banco. Copie. / Rebuilds a call from the database. Copy it. */
   static restore(snapshot: CallSnapshot): Call {
-    throw new Error('TODO 2.1');
+    return new Call(snapshot);
   }
 
   get id(): string {
-    throw new Error('TODO 2.1');
+    return this.state.id;
   }
 
   get status(): CallStatus {
-    throw new Error('TODO 2.1');
+    return this.state.status;
   }
 
   get canRetry(): boolean {
-    throw new Error('TODO 2.1');
+    return this.state.attempts < MAX_ATTEMPTS;
   }
 
   startDialing(): void {
-    throw new Error('TODO 2.1');
+    this.move('queued', 'dialing');
+    this.state.attempts++;
   }
 
   answer(agentId: number | null): void {
-    throw new Error('TODO 2.1');
+    this.state.status = 'answered';
+    this.state.agentId = agentId;
   }
 
   requeue(): void {
-    throw new Error('TODO 2.1');
+    if (!this.canRetry) throw new InvalidTransitionError(this.state.status, 'queued');
+    this.move('dialing', 'queued');
   }
 
   fail(reason: string): void {
-    throw new Error('TODO 2.1');
+    this.move('dialing', 'failed');
+    this.state.failureReason = reason;
   }
 
   toSnapshot(): CallSnapshot {
-    throw new Error('TODO 2.1');
+    return this.state;
+  }
+
+  private move(from: CallStatus, to: CallStatus): void {
+    if (this.state.status !== from) throw new InvalidTransitionError(this.state.status, to);
+    this.state.status = to;
   }
 }

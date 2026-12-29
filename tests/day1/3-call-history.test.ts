@@ -42,6 +42,16 @@ describe('1.3 call history', () => {
     expect(batches).toEqual([['a', 'b']]);
   });
 
+  it('100 respostas do banco chegando juntas viram poucas gravações | 100 database answers arriving together become a few writes', async () => {
+    const { batches, history } = setup();
+    // Cada timer é um callback separado do event loop, como cada resposta que chega pela rede.
+    // Each timer is a separate event loop callback, like each answer that arrives from the network.
+    for (let i = 0; i < 100; i++) setTimeout(() => history.add(event(i)), 5);
+    await sleep(60);
+    expect(batches.flat()).toHaveLength(100);
+    expect(batches.length, 'número de gravações / number of writes').toBeLessThan(20);
+  });
+
   it('eventos de uma volta seguinte vão em outro lote | events from a later turn go in another batch', async () => {
     const { batches, history } = setup();
     history.add(event('a'));

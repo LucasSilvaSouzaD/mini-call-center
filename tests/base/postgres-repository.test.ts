@@ -11,7 +11,7 @@ beforeAll(async () => {
 });
 afterAll(() => pool?.end());
 
-describe('3.1 PostgresCallRepository: same contract as the in-memory one', () => {
+describe('base PostgresCallRepository: same contract as the in-memory one', () => {
   repositoryContract(() => new PostgresCallRepository(pool));
 
   it('manda os valores como parâmetros, nunca dentro do SQL | sends values as parameters, never inside the SQL text', async () => {

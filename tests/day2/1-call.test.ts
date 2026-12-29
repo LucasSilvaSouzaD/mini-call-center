@@ -10,7 +10,7 @@ function dialingCall(): Call {
   return call;
 }
 
-describe('2.1 Call: encapsulation', () => {
+describe('2.1 Call: creation', () => {
   it('começa na fila, com zero tentativas | starts queued with zero attempts', () => {
     const now = new Date('2027-01-04T17:00:00Z');
     const call = Call.create({ from: '1000', to: '1101' }, now);
@@ -29,17 +29,6 @@ describe('2.1 Call: encapsulation', () => {
 
   it('não nasce com número inválido | cannot be created with an invalid number', () => {
     expect(() => Call.create({ from: '1000', to: 'abc' })).toThrow(ValidationError);
-  });
-
-  it('não deixa ninguém de fora mudar o estado | does not let the outside change its state', () => {
-    const call = newCall();
-    call.toSnapshot().status = 'answered';
-    expect(call.status).toBe('queued');
-
-    const snapshot = newCall().toSnapshot();
-    const restored = Call.restore(snapshot);
-    snapshot.status = 'answered';
-    expect(restored.status).toBe('queued');
   });
 
   it('pode ser refeita de um snapshot sem perder nada | can be rebuilt from a snapshot without losing anything', () => {
@@ -97,5 +86,12 @@ describe('2.1 Call: state machine', () => {
     call.answer(1);
     expect(() => call.fail('busy')).toThrow(InvalidTransitionError);
     expect(() => call.startDialing()).toThrow(InvalidTransitionError);
+  });
+
+  it('uma chamada que falhou não pode virar atendida | a failed call cannot become answered', () => {
+    const call = dialingCall();
+    call.fail('busy');
+    expect(() => call.answer(1)).toThrow(InvalidTransitionError);
+    expect(call.toSnapshot()).toMatchObject({ status: 'failed', agentId: null });
   });
 });

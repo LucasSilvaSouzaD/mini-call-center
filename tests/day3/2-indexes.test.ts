@@ -15,7 +15,7 @@ async function planOf(sql: string): Promise<string> {
   return rows.map((r) => r['QUERY PLAN']).join('\n');
 }
 
-describe('3.5 indexes, with 100,000 calls', () => {
+describe('3.3 indexes, with 100,000 calls', () => {
   it.each([
     ['próximas chamadas para discar', 'next calls to dial', `SELECT * FROM calls WHERE status = 'queued' ORDER BY created_at LIMIT 20`],
     [

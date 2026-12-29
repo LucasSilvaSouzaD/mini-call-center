@@ -1,203 +1,284 @@
-# Dia 1: a API que não trava
+# Dia 1: Node.js, a central que não pode travar
 
-Hoje a central ganha a porta de entrada: uma API que recebe chamadas. E você aprende por que **uma
-única função lenta** pode parar um servidor Node inteiro.
+A central já funciona inteira. Hoje chegam reclamações de lentidão, e todas têm a mesma raiz: **uma thread só roda o seu JavaScript**.
 
-> 🇺🇸 **Day 1: the API that does not freeze.** Today the call center gets its front door: an API that
-> receives calls. And you learn why **a single slow function** can stop a whole Node server.
+> 🇺🇸 **Day 1: Node.js, the call center that must not freeze.** The whole call center already works. Today the complaints are about slowness, and they all have the same root: **only one thread runs your JavaScript**.
 
-## A ideia
+## Como trabalhar hoje
 
-**Uma thread só roda o seu JavaScript.** O Node é rápido porque não fica esperando: ele pede ao sistema
-operacional um arquivo, uma query ou uma resposta da rede, e segue. Quando a resposta chega, a sua
-função entra em uma fila. O **event loop** pega as funções dessas filas, uma por vez.
+1. **Leia** a parte "Leia primeiro", uns 20 minutos, com o código aberto.
+2. **Abra um chamado por vez.** Veja o problema acontecer com seus olhos antes de mexer.
+3. **Escreva sua hipótese** em uma frase: "acho que acontece porque ____". Só então olhe a dica.
+4. **Conserte e rode** `npm run watch` até ficar verde. Repita o comando que mostrava o problema.
+5. **Explique em voz alta**, como se fosse para o CTO, ou me chame no chat e explique para mim.
 
-> 🇺🇸 **Only one thread runs your JavaScript.** Node is fast because it does not wait: it asks the
-> operating system for a file, a query or a network answer, and goes on. When the answer arrives, your
-> function enters a queue. The **event loop** takes functions from these queues, one at a time.
+> 🇺🇸 **How to work today.** 1. **Read** the "read first" part, about 20 minutes, with the code open. 2. **One ticket at a time.** See the problem happen before touching anything. 3. **Write your guess** in one sentence: "I think it happens because ____". Only then read the hint. 4. **Fix it and run** `npm run watch` until it is green. Repeat the command that showed the problem. 5. **Explain it out loud**, as if to the CTO.
 
-Cada volta do event loop, simplificada:
+## A ideia do dia
 
-> 🇺🇸 Each turn of the event loop, simplified:
+O Node é rápido porque não fica esperando: ele pede ao sistema operacional um arquivo, uma query ou uma
+resposta da rede, e segue. Quando a resposta chega, a sua função entra em uma fila. O **event loop** pega as
+funções dessas filas, uma por vez.
+
+> 🇺🇸 Node is fast because it does not wait: it asks the operating system for a file, a query or a network answer, and goes on. When the answer arrives, your function enters a queue. The **event loop** takes functions from these queues, one at a time.
 
 ```
-timers (setTimeout) ─▶ I/O (rede, arquivos) ─▶ check (setImmediate) ─┐
-   ▲                                                                 │
-   └─────────────────────────────────────────────────────────────────┘
-Entre uma função e outra / between functions:  1º process.nextTick   2º promises
+┌▶ timers (setTimeout) ─▶ I/O (rede, banco, arquivos) ─▶ check (setImmediate) ─┐
+└──────────────────────────────────────────────────────────────────────────────┘
+Depois de CADA função / after EACH function:   1º process.nextTick   2º promises
 ```
 
-Exemplo: chegou uma requisição (I/O) e o código dela faz isto. A saída é **1, 5, 4, 3, 2**.
+**Exemplo.** Chegou uma requisição (I/O) e o código dela faz isto. A saída é **1, 5, 4, 3, 2**.
 
-> 🇺🇸 Example: a request arrived (I/O) and its code does this. The output is **1, 5, 4, 3, 2**.
+> 🇺🇸 **Example.** A request arrived (I/O) and its code does this. The output is **1, 5, 4, 3, 2**.
 
 ```js
-console.log(1);                             // código síncrono primeiro / sync code first
-setTimeout(() => console.log(2), 0);        // só na próxima volta / only in the next turn
-setImmediate(() => console.log(3));         // logo depois do I/O / right after I/O
+console.log(1);                               // síncrono primeiro / sync first
+setTimeout(() => console.log(2), 0);          // só na próxima volta / only in the next turn
+setImmediate(() => console.log(3));           // logo depois do I/O / right after the I/O
 Promise.resolve().then(() => console.log(4)); // depois do nextTick / after nextTick
-process.nextTick(() => console.log(5));     // antes das promises / before promises
+process.nextTick(() => console.log(5));       // antes das promises / before promises
 ```
 
-**O que trava?** Trabalho de CPU: laços grandes, um `JSON.parse` enorme, funções `*Sync`. O `await`
-**não** resolve isso: `await relatorio()` continua travando se `relatorio` for um laço.
+| | O que é | Exemplo | A thread fica livre? |
+|---|---|---|---|
+| **I/O** | esperar alguém de fora / *waiting for someone outside* | query, `fetch`, `readFile` | **sim** / *yes* |
+| **CPU** | fazer a conta / *doing the calculation* | laço grande, `JSON.parse` enorme, funções `*Sync` | **não** / *no* |
 
-> 🇺🇸 **What blocks?** CPU work: big loops, a huge `JSON.parse`, `*Sync` functions. `await` does **not**
-> solve it: `await report()` still blocks if `report` is a loop.
+## Leia primeiro (20 min)
+
+Esta parte já funciona. Leia nesta ordem, só para entender o caminho. Não procure os erros ainda.
+
+> 🇺🇸 **Read first (20 min).** This part already works. Read it in this order, just to understand the path. Do not hunt for the bugs yet.
+
+| Arquivo | O que faz | What it does |
+|---|---|---|
+| [`src/http/app.ts`](../src/http/app.ts) | as portas de entrada. Você escreveu `/calls`; as outras vieram prontas | the front doors. You wrote `/calls`; the others came ready |
+| [`src/reports/call-quality.mjs`](../src/reports/call-quality.mjs) | a conta pesada: o jitter da voz de cada ligação | the heavy calculation: the voice jitter of each call |
+| [`src/campaigns/import-csv.ts`](../src/campaigns/import-csv.ts) | a lista de contatos vira chamadas | the contact list becomes calls |
+| [`src/history/call-history.ts`](../src/history/call-history.ts) | junta eventos e grava em lote | groups events and writes in batches |
 
 ---
 
-## ⭐ Tarefa 1.1: criar e consultar chamadas
+## ✅ 1.1: criar e consultar chamadas
 
-**O que é na central:** a porta de entrada. Alguém pede "ligue para este número" e recebe um id para
-acompanhar. Hoje as chamadas ficam na memória; o banco vem no Dia 3.
+**Este você já resolveu.** O seu código está em `src/application/simple-calls.ts` e nas rotas `/calls` de
+`src/http/app.ts`, do jeito que você escreveu. O `npm run dev:memory` usa a sua classe.
 
-**Onde:** `src/application/simple-calls.ts` e `src/http/app.ts`
+> 🇺🇸 **1.1: create and read calls. You already solved this one.** Your code is in `src/application/simple-calls.ts` and in the `/calls` routes of `src/http/app.ts`, exactly as you wrote it. `npm run dev:memory` uses your class.
 
-**Passo a passo**
-1. Em `simple-calls.ts`, crie um `Map` dentro da classe: a chave é o id, o valor é a chamada.
-2. Escreva `create`: valide, monte, guarde e devolva.
-3. Escreva `findById`.
-4. Em `app.ts`, crie `POST /calls`. Responda 201 com a chamada e o cabeçalho `Location`.
-5. Crie `GET /calls/:id`. Se não achar, 404, e dê `return` para não responder duas vezes.
-6. Por último, depois de todas as rotas, o tratador de erros.
+---
 
-**Pronto quando:** `npm run next -- 1.1` ficar verde. Veja com seus olhos:
+## ⭐ Chamado 1.2: A central congela durante o relatório
 
-> 🇺🇸 **Task 1.1: create and read calls.** *In the call center:* the front door. Someone asks "call this
-> number" and gets an id to follow it. Today the calls stay in memory; the database comes on Day 3.
-> *Steps:* 1. In `simple-calls.ts`, create a `Map` in the class: the key is the id, the value is the call.
-> 2. Write `create`: validate, build, store, return. 3. Write `findById`. 4. In `app.ts`, create
-> `POST /calls`: answer 201 with the call and the `Location` header. 5. Create `GET /calls/:id`; if it is
-> not found, 404, and `return` so you do not answer twice. 6. Last, after all the routes, the error
-> handler. *Done when* `npm run next -- 1.1` is green. See it with your own eyes:
+> 💬 "Toda vez que o gerente pede o relatório de qualidade, ninguém consegue ligar."
+>
+> 🇺🇸 **Ticket 1.2: The call center freezes during the report.** "Every time the manager asks for the quality report, nobody can call."
+
+**Impacto no negócio.** Durante o relatório, nenhum cliente consegue criar chamadas. Uma central parada um segundo no pico perde dezenas de ligações.
+
+> 🇺🇸 **Business impact.** During the report, no customer can create calls. A call center that stops for one second at peak time loses dozens of calls.
+
+**Veja acontecer** / *see it happen*
 
 ```bash
-npm run dev            # terminal 1
-npm run demo:call      # terminal 2: a chamada fica "na fila"; o discador só chega no Dia 4
+npm run dev:memory     # terminal 1
+npm run demo:block     # terminal 2
 ```
 
-<details><summary>Dicas<br><i>Hints</i></summary>
+As duas rotas mostram a pior espera em torno de 1 segundo. Ou abra http://localhost:3000, clique em **Pedir o relatório pesado** e olhe a barra vermelha.
 
-- `req.body` pode ser `undefined` quando ninguém manda corpo. Use `req.body?.from`.
-- No Express 5, um erro em rota `async` vai sozinho para o tratador. No Express 4 era preciso `next(error)`.
-- JSON quebrado chega ao tratador com `error.type === 'entity.parse.failed'`.
+> 🇺🇸 Both routes show a worst wait of about 1 second. Or open http://localhost:3000, click **Ask for the heavy report** and look at the red bar.
 
-> 🇺🇸 `req.body` may be `undefined` when there is no body: use `req.body?.from`. In Express 5, an error in
-> an `async` route goes to the handler by itself; in Express 4 you needed `next(error)`. Broken JSON
-> reaches the handler with `error.type === 'entity.parse.failed'`.
+**Comece por** / *start at:* [`src/http/app.ts`](../src/http/app.ts)
+
+**Dica 1.** O comentário acima de `qualityReport` diz que ela não trava. É verdade? O que exatamente ela está **esperando**?
+
+> 🇺🇸 **Hint 1.** The comment above `qualityReport` says it does not block. Is that true? What exactly is it **waiting** for?
+
+<details><summary><b>Dica 2, quase a resposta</b> <i>Hint 2, almost the answer</i></summary>
+
+Você já escreveu a peça que resolve isto: `analyzeQualityInWorker`, em `src/reports/quality-in-worker.ts`. Falta a rota usar.
+
+> 🇺🇸 You already wrote the piece that solves this: `analyzeQualityInWorker`. The route just does not use it yet.
 </details>
 
----
+<details><summary><b>Por que acontece (abra depois de resolver)</b> <i>Why it happens</i></summary>
 
-## ⭐ Tarefa 1.2: relatório de qualidade sem travar a API
+`async` não cria thread. O `await` só solta a thread quando existe algo para esperar fora dela, como banco ou rede. Uma conta não espera nada: ela **ocupa** a thread, com ou sem `async`. No worker, a conta roda em outra thread, e a principal só espera a mensagem. Apague também o comentário errado: comentário que mente é um bug.
 
-**O que é na central:** o gerente pede um relatório de qualidade da voz. É um cálculo pesado sobre os
-pacotes de cada ligação. Feito do jeito simples, **ninguém mais consegue criar chamadas** enquanto ele
-roda. Você vai fazer dos dois jeitos e comparar.
+> 🇺🇸 `async` does not create a thread. `await` only frees the thread when there is something to wait for outside it, such as a database or the network. A calculation waits for nothing: it **occupies** the thread, with or without `async`. In a worker, the calculation runs in another thread and the main one only waits for the message. Delete the wrong comment too: a comment that lies is a bug.
+</details>
 
-**Onde:** `src/reports/quality-worker.mjs`, `src/reports/quality-in-worker.ts` e `src/http/app.ts`
+<details><summary><b>Como contar ao CTO</b> <i>How to tell the CTO</i></summary>
 
-**Passo a passo**
-1. O cálculo já está pronto em `call-quality.mjs`. Dê uma olhada.
-2. Em `quality-worker.mjs`, faça o cálculo em outra thread e devolva com `postMessage`.
-3. Em `quality-in-worker.ts`, ligue essa thread e transforme os eventos dela em uma Promise.
-4. Em `app.ts`, crie as duas rotas. Recuse `calls` inválido ou grande demais com 400.
+"O relatório era CPU na thread principal, e o `async` escondia isso. Medi o `/health` durante o relatório: ____ ms antes, ____ ms depois de mover para um worker thread. Se o usuário não precisasse da resposta na hora, eu usaria uma fila."
 
-**Pronto quando:** `npm run next -- 1.2` ficar verde.
+> 🇺🇸 "The report was CPU work on the main thread, and `async` was hiding it. I measured `/health` during the report: ____ ms before, ____ ms after moving it to a worker thread. If the user did not need the answer right away, I would use a queue."
+</details>
 
-> 🇺🇸 **Task 1.2: quality report without blocking the API.** *In the call center:* the manager asks for a
-> voice quality report, a heavy calculation over the packets of each call. Done the simple way, **nobody
-> else can create calls** while it runs. You will do it both ways and compare. *Steps:* 1. The calculation
-> is ready in `call-quality.mjs`. 2. In `quality-worker.mjs`, run it in another thread and send it back
-> with `postMessage`. 3. In `quality-in-worker.ts`, start that thread and turn its events into a Promise.
-> 4. In `app.ts`, create both routes, and refuse an invalid or too big `calls` with 400.
-
-**Meça:** com `npm run dev` ligado, rode `npm run demo:block`. Ele chama `/health` sem parar durante cada
-relatório e mostra a pior espera. **Anote os dois números no COMECE-AQUI.** Essa é a sua história para a
-entrevista.
-
-> 🇺🇸 **Measure:** with `npm run dev` on, run `npm run demo:block`. It keeps calling `/health` during each
-> report and shows the worst wait. **Write down both numbers.** That is your story for the interview.
+**Pronto quando** `npm run next -- 1.2` ficar verde. / *Done when it is green.*
 
 ---
 
-## ⭐ Tarefa 1.3: histórico de chamadas em lotes
+## ⭐ Chamado 1.3: O histórico afoga o banco no pico
 
-**O que é na central:** tudo o que acontece com uma chamada (criada, atendida, falhou) vai para um
-histórico. Em um pico são centenas de eventos quase juntos. Em vez de centenas de `INSERT`, você junta
-os que chegam na mesma volta do event loop e grava **um lote**.
+> 💬 "Às 9h o banco recebe centenas de INSERTs de uma linha. Não era para gravar em lote?"
+>
+> 🇺🇸 **Ticket 1.3: The history floods the database at peak time.** "At 9 am the database gets hundreds of one-row INSERTs. Was it not supposed to write in batches?"
 
-**Onde:** `src/history/call-history.ts`
+**Impacto no negócio.** No pico, o banco gasta a força gravando histórico em vez de criar chamadas. Tudo fica lento justo na melhor hora de vender.
 
-**Passo a passo**
-1. `add` guarda o evento em uma lista, com a hora.
-2. Se ainda não há gravação marcada, `add` marca **uma** com `setImmediate`.
-3. `flush` pega a lista, troca por uma vazia e grava.
+> 🇺🇸 **Business impact.** At peak time, the database spends its strength writing history instead of creating calls. Everything gets slow at the best time to sell.
 
-**Pense:** por que `setImmediate`, e não `process.nextTick`? Porque o `nextTick` roda **antes** das
-promises: os eventos que viessem delas ficariam fora do lote. O `setImmediate` espera a volta terminar.
-
-**Pronto quando:** `npm run next -- 1.3` ficar verde.
-
-> 🇺🇸 **Task 1.3: call history in batches.** *In the call center:* everything that happens to a call goes
-> to a history. In a peak, hundreds of events arrive almost together. Instead of hundreds of `INSERT`s,
-> you group those that arrive in the same turn of the event loop and store **one batch**. *Steps:*
-> 1. `add` keeps the event in a list, with the time. 2. If no write is scheduled, `add` schedules **one**
-> with `setImmediate`. 3. `flush` takes the list, replaces it with an empty one and stores it. *Think:*
-> why not `process.nextTick`? It runs **before** promises, so events coming from them would miss the batch.
-
----
-
-## Tarefa 1.4: linhas limitadas e tempo máximo de toque
-
-**O que é na central:** uma campanha tem 10 mil contatos, mas só existem 10 linhas. `runWithLines` usa
-todas as linhas sem passar do limite. E `withTimeout` solta a linha quando a operadora nunca responde.
-
-**Onde:** `src/campaigns/run-with-lines.ts` e `src/dialer/with-timeout.ts`
-
-**Passo a passo**
-1. Crie `lines` "linhas" com `Promise.all`. Cada uma é um laço que pega o próximo item da lista.
-2. Guarde cada resultado na posição do item, não na ordem de chegada.
-3. Em `withTimeout`, use `Promise.race` e limpe o timer no `finally`.
-
-> 🇺🇸 **Task 1.4: limited lines and maximum ringing time.** *In the call center:* a campaign has 10,000
-> contacts but there are only 10 lines. `runWithLines` uses all the lines without going over the limit,
-> and `withTimeout` frees the line when the telephony company never answers. *Steps:* 1. Create `lines`
-> "lines" with `Promise.all`; each one is a loop that takes the next item. 2. Store each result in the
-> position of its item. 3. In `withTimeout`, use `Promise.race` and clear the timer in `finally`.
-
----
-
-## Tarefa 1.5: importar uma campanha
-
-**O que é na central:** o cliente manda um CSV com milhares de números. Você lê em pedaços (**stream**) e
-cria as chamadas em lotes. Se o banco estiver lento, a leitura espera: isso é **backpressure**, e é o que
-impede o arquivo de encher a memória.
-
-**Onde:** `src/campaigns/import-csv.ts` e `src/http/app.ts`
-
-**Passo a passo**
-1. Leia com `for await`. O `req` do Express já é um stream.
-2. Separe por `\n` e guarde o último pedaço: ele pode ser meia linha.
-3. A cada lote cheio, `await saveBatch(lote)`.
-4. Na rota `POST /campaigns`, junte as peças: `importCsv(req, 100, ...)` com
-   `runWithLines(lote, 10, ...)` criando as chamadas.
-
-**Veja funcionando:**
-
-> 🇺🇸 **Task 1.5: import a campaign.** *In the call center:* the customer sends a CSV with thousands of
-> numbers. You read it in pieces (**stream**) and create the calls in batches. If the database is slow, the
-> reading waits: that is **backpressure**. *Steps:* 1. Read with `for await`; the Express `req` is already a
-> stream. 2. Split by `\n` and keep the last piece: it may be half a line. 3. For each full batch,
-> `await saveBatch(batch)`. 4. In `POST /campaigns`, connect the pieces: `importCsv(req, 100, ...)` with
-> `runWithLines(batch, 10, ...)` creating the calls. **See it working:**
+**Veja acontecer** / *see it happen*
 
 ```bash
-curl -X POST localhost:3000/campaigns -H 'content-type: text/csv' --data-binary @data/campaign.csv
+npm run demo:history
 ```
 
+500 eventos viram 500 `INSERT`s. A classe foi feita para juntar.
+
+> 🇺🇸 500 events become 500 `INSERT`s. The class was made to group them.
+
+**Comece por** / *start at:* [`src/history/call-history.ts`](../src/history/call-history.ts)
+
+**Dica 1.** A gravação está marcada para "assim que der". Quando exatamente roda um `process.nextTick`? Volte ao desenho do event loop, lá em cima.
+
+> 🇺🇸 **Hint 1.** The write is scheduled for "as soon as possible". When exactly does `process.nextTick` run? Go back to the event loop drawing above.
+
+<details><summary><b>Dica 2, quase a resposta</b> <i>Hint 2, almost the answer</i></summary>
+
+Existe uma função que só roda depois de **todos** os callbacks de I/O daquela volta. É a caixa `check` do desenho.
+
+> 🇺🇸 There is a function that only runs after **all** the I/O callbacks of that turn. It is the `check` box in the drawing.
+</details>
+
+<details><summary><b>Por que acontece (abra depois de resolver)</b> <i>Why it happens</i></summary>
+
+500 respostas do banco chegam na mesma volta do event loop, cada uma no seu callback. O `nextTick` roda no fim de **cada** callback, então grava um por vez. O `setImmediate` roda na fase seguinte, quando os 500 já entraram na lista. Uma palavra muda 500 gravações para uma.
+
+> 🇺🇸 500 database answers arrive in the same turn of the event loop, each one in its own callback. `nextTick` runs at the end of **each** callback, so it writes one at a time. `setImmediate` runs in the next phase, when all 500 are in the list. One word turns 500 writes into one.
+</details>
+
+<details><summary><b>Como contar ao CTO</b> <i>How to tell the CTO</i></summary>
+
+"Troquei nextTick por setImmediate para juntar os eventos da mesma volta. O preço: se o processo morrer antes de gravar, perco aquele lote. Para histórico eu aceito; para cobrança, não."
+
+> 🇺🇸 "I replaced nextTick with setImmediate to group the events of the same turn. The price: if the process dies before writing, I lose that batch. I accept it for history, not for billing."
+</details>
+
+**Pronto quando** `npm run next -- 1.3` ficar verde. / *Done when it is green.*
+
+---
+
+## ⭐ Chamado 1.4: Uma planilha grande derruba a API
+
+> 💬 "Subi minha lista de 2 milhões de contatos e o sistema saiu do ar para todo mundo."
+>
+> 🇺🇸 **Ticket 1.4: A big spreadsheet takes the API down.** "I uploaded my list of 2 million contacts and the system went down for everyone."
+
+**Impacto no negócio.** Um cliente grande derruba o sistema de todos os outros. Em um serviço em nuvem, os clientes dividem os mesmos servidores.
+
+> 🇺🇸 **Business impact.** One big customer takes the system down for all the others. In a cloud service, customers share the same servers.
+
+**Veja acontecer** / *see it happen*
+
+```bash
+npm run demo:import    # 2 milhões de contatos / 2 million contacts
+```
+
+A memória a mais passa de 300 MB. Com um arquivo dez vezes maior, o processo morre. **Anote o número.**
+
+> 🇺🇸 The extra memory goes over 300 MB. With a file ten times bigger, the process dies. **Write the number down.**
+
+**Comece por** / *start at:* [`src/campaigns/import-csv.ts`](../src/campaigns/import-csv.ts)
+
+**Dica 1.** Quantas vezes o arquivo inteiro existe na memória ao mesmo tempo? Conte as variáveis: `chunks`, o texto, `lines`, `calls`.
+
+> 🇺🇸 **Hint 1.** How many times does the whole file exist in memory at the same time? Count the variables: `chunks`, the text, `lines`, `calls`.
+
+<details><summary><b>Dica 2, quase a resposta</b> <i>Hint 2, almost the answer</i></summary>
+
+**Esta é a peça para escrever do zero.** Apague o corpo de `importCsv` e escreva: 1. um `for await` que trata **cada pedaço na hora**; 2. separe por `\n` e guarde o último pedaço para a próxima volta, porque ele pode ser meia linha; 3. quando o lote chegar a `batchSize`, `await saveBatch(lote)` e comece outro; 4. no fim, trate a sobra e grave o último lote. Use `source.setEncoding('utf8')` para não cortar um acento ao meio.
+
+> 🇺🇸 **This is the piece to write from scratch.** Delete the body of `importCsv` and write: 1. a `for await` that handles **each chunk right away**; 2. split by `\n` and keep the last piece for the next turn, because it may be half a line; 3. when the batch reaches `batchSize`, `await saveBatch(batch)` and start another; 4. at the end, handle the leftover and save the last batch. Use `source.setEncoding('utf8')` so an accented letter is not cut in half.
+</details>
+
+<details><summary><b>Por que acontece (abra depois de resolver)</b> <i>Why it happens</i></summary>
+
+Ler tudo antes de gravar faz a memória crescer com o arquivo. Com stream ela fica do mesmo tamanho para mil ou um milhão de linhas. E o `await saveBatch` dentro do `for await` faz mais uma coisa: enquanto o banco grava, ninguém pede o próximo pedaço. A leitura anda na velocidade do banco. Isso é **backpressure**.
+
+> 🇺🇸 Reading everything before saving makes the memory grow with the file. With a stream it stays the same size for a thousand or a million lines. And `await saveBatch` inside the `for await` does one more thing: while the database writes, nobody asks for the next chunk. The reading goes at the speed of the database. That is **backpressure**.
+</details>
+
+<details><summary><b>Como contar ao CTO</b> <i>How to tell the CTO</i></summary>
+
+"A importação guardava o arquivo inteiro. Reescrevi com stream e lotes: de ____ MB para ____ MB com 2 milhões de contatos. A parte difícil foi a linha cortada entre dois pedaços."
+
+> 🇺🇸 "The import kept the whole file. I rewrote it with a stream and batches: from ____ MB to ____ MB with 2 million contacts. The hard part was the line cut between two chunks."
+</details>
+
+**Pronto quando** `npm run next -- 1.4` ficar verde. / *Done when it is green.*
+
+---
+
+## Chamado 1.5: Pago 10 linhas e 9 ficam paradas
+
+> 💬 "Uma ligação demorada segura todas as outras linhas."
+>
+> 🇺🇸 **Ticket 1.5: I pay for 10 lines and 9 stay idle.** "One long call holds all the other lines."
+
+**Impacto no negócio.** Linha parada é dinheiro parado: a empresa paga a linha e o atendente, e nenhum dos dois trabalha.
+
+> 🇺🇸 **Business impact.** An idle line is idle money: the company pays for the line and the agent, and neither works.
+
+**Veja acontecer** / *see it happen*
+
+```bash
+npm run next -- 1.5
+```
+
+Com 2 linhas, uma ligação longa impede que `b` e `c` comecem, mesmo com a outra linha livre.
+
+> 🇺🇸 With 2 lines, one long call prevents `b` and `c` from starting, even with the other line free.
+
+**Comece por** / *start at:* [`src/campaigns/run-with-lines.ts`](../src/campaigns/run-with-lines.ts)
+
+**Dica 1.** O código monta grupos fixos. Quem o `Promise.all` de um grupo espera?
+
+> 🇺🇸 **Hint 1.** The code makes fixed groups. Who does the `Promise.all` of a group wait for?
+
+<details><summary><b>Dica 2, quase a resposta</b> <i>Hint 2, almost the answer</i></summary>
+
+Em vez de grupos, crie `lines` funções iguais. Cada uma é um `while` que pega o próximo item livre, até acabar. Guarde o resultado na posição do item. Se uma falhar, as outras não devem começar chamadas novas.
+
+> 🇺🇸 Instead of groups, create `lines` equal functions. Each one is a `while` that takes the next free item until none is left. Store the result in the position of the item. If one fails, the others must not start new calls.
+</details>
+
+<details><summary><b>Por que acontece (abra depois de resolver)</b> <i>Why it happens</i></summary>
+
+`Promise.all` espera o mais lento do grupo. Com trabalhadores que buscam o próximo item, uma linha só fica parada quando não há mais nada a fazer. Repare: `next++` é seguro sem trava, porque não existe `await` entre ler e somar, e só uma thread roda o seu código.
+
+> 🇺🇸 `Promise.all` waits for the slowest of the group. With workers that fetch the next item, a line is idle only when there is nothing left to do. Notice: `next++` is safe without a lock, because there is no `await` between reading and adding, and only one thread runs your code.
+</details>
+
+<details><summary><b>Como contar ao CTO</b> <i>How to tell the CTO</i></summary>
+
+"Troquei lotes fixos por um pool de trabalhadores. A concorrência máxima é a mesma, mas nenhuma linha espera a mais lenta."
+
+> 🇺🇸 "I replaced fixed batches with a pool of workers. The maximum concurrency is the same, but no line waits for the slowest one."
+</details>
+
+**Pronto quando** `npm run next -- 1.5` ficar verde. / *Done when it is green.*
+
+---
+
 ## Perguntas do CTO
+
+Responda em voz alta antes de abrir. A fórmula: **definição curta, exemplo deste projeto, um trade-off.**
+
+> 🇺🇸 **CTO questions.** Answer out loud before opening. The formula: **short definition, an example from this project, one trade-off.**
 
 Responda em voz alta antes de abrir. A fórmula: **definição curta, exemplo deste projeto, um trade-off.**
 

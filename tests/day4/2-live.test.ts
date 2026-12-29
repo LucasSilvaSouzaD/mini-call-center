@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Redis } from 'ioredis';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
@@ -10,7 +11,7 @@ import { createTestRedis, waitFor } from '../support/infra.js';
 
 const event: CallEvent = { type: 'call.answered', callId: '1' };
 
-describe('A.1 LiveCalls (no Redis needed)', () => {
+describe('base LiveCalls (no Redis needed)', () => {
   let server: Server;
   let live: LiveCalls | undefined;
   let clients: WebSocket[];
@@ -61,7 +62,7 @@ describe('A.1 LiveCalls (no Redis needed)', () => {
   });
 });
 
-describe('A.2 from the worker to every API server, with Redis Pub/Sub', () => {
+describe('4.4 every API server hears the dialer', () => {
   const connections: Redis[] = [];
   async function connection(): Promise<Redis> {
     const redis = await createTestRedis();
@@ -80,7 +81,7 @@ describe('A.2 from the worker to every API server, with Redis Pub/Sub', () => {
 
     await publishCallEvent(worker, event);
 
-    await waitFor(() => received.length === 2);
+    await sleep(300);
     expect(received.sort()).toEqual(['server 1: call.answered', 'server 2: call.answered']);
   });
 });

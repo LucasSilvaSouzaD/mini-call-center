@@ -4,27 +4,16 @@ import type { CallEvent } from '../domain/call-events.js';
 export type HistoryEntry = CallEvent & { at: string };
 
 /**
- * TAREFA 1.3: o histórico das chamadas. Em um pico chegam centenas de eventos quase
- * juntos; um INSERT para cada um sobrecarrega o banco. Junte os que chegam na mesma
- * volta do event loop e grave todos de uma vez.
- *   add      1. guarde { ...event, at: agora em ISO } em uma lista
- *            2. se ainda não há gravação marcada, marque UMA com setImmediate
- *   flush    1. pegue a lista e troque por uma vazia
- *            2. se havia algo, chame saveBatch; se falhar, chame onError
- *            3. só termine quando TODAS as gravações em andamento terminarem
- *               (o desligamento do sistema depende disso)
- *
- * TASK 1.3: the history of the calls. In a peak, hundreds of events arrive almost
- * together; one INSERT for each would overload the database. Group those that arrive in
- * the same turn of the event loop and store them all at once.
- *   add      1. keep { ...event, at: now in ISO } in a list
- *            2. if no write is scheduled yet, schedule ONE with setImmediate
- *   flush    1. take the list and replace it with an empty one
- *            2. if there was something, call saveBatch; if it fails, call onError
- *            3. only finish when ALL the writes in progress finish
- *               (shutting down the system depends on it)
+ * O histórico de tudo o que acontece. `add` não faz ninguém esperar: ele junta os eventos
+ * que chegam juntos e grava um lote só.
+ * The history of everything that happens. `add` makes nobody wait: it groups the events
+ * that arrive together and stores a single batch.
  */
 export class CallHistory {
+  private entries: HistoryEntry[] = [];
+  private scheduled = false;
+  private writing: Promise<void> = Promise.resolve();
+
   constructor(
     private readonly saveBatch: (entries: HistoryEntry[]) => Promise<void>,
     private readonly onError: (error: unknown, entries: HistoryEntry[]) => void = (error, entries) =>
@@ -32,10 +21,30 @@ export class CallHistory {
   ) {}
 
   add(event: CallEvent): void {
-    throw new Error('TODO 1.3');
+    this.entries.push({ ...event, at: new Date().toISOString() });
+    if (this.scheduled) return;
+    this.scheduled = true;
+    // Grava assim que der, para não atrasar o histórico.
+    // Writes as soon as possible, so the history is not late.
+    process.nextTick(() => void this.flush());
   }
 
   async flush(): Promise<void> {
-    throw new Error('TODO 1.3');
+    this.scheduled = false;
+    if (this.entries.length > 0) {
+      const batch = this.entries;
+      this.entries = [];
+      const write = this.write(batch);
+      this.writing = Promise.all([this.writing, write]).then(() => undefined);
+    }
+    await this.writing;
+  }
+
+  private async write(batch: HistoryEntry[]): Promise<void> {
+    try {
+      await this.saveBatch(batch);
+    } catch (error) {
+      this.onError(error, batch);
+    }
   }
 }

@@ -5,8 +5,8 @@ import type pg from 'pg';
 const folder = path.resolve('db/migrations');
 
 /**
- * PRONTO. Roda cada arquivo .sql uma vez, em ordem, cada um em uma transação.
- * GIVEN. Runs each .sql file once, in order, each one in a transaction.
+ * Roda cada arquivo .sql uma vez, em ordem, cada um em uma transação.
+ * Runs each .sql file once, in order, each one in a transaction.
  */
 export async function migrate(pool: pg.Pool): Promise<string[]> {
   await pool.query('CREATE TABLE IF NOT EXISTS migrations (name text PRIMARY KEY)');

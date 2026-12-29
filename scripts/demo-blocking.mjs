@@ -1,4 +1,4 @@
-// Terminal 1: npm run dev      Terminal 2: npm run demo:block
+// Terminal 1: npm run dev:memory      Terminal 2: npm run demo:block
 // Chama /health a cada 50 ms durante um relatório pesado e mostra a pior espera.
 // Calls /health every 50 ms while a heavy report runs, and prints the worst wait.
 const base = process.env.BASE_URL ?? 'http://localhost:3000';
@@ -9,7 +9,7 @@ async function measure(route) {
   let worst = 0;
   let answered = 0;
   const report = fetch(`${base}${route}?calls=${calls}`).then(async (res) => {
-    if (!res.ok) throw new Error(`${route} respondeu / answered ${res.status}. (tarefa / task 1.2)`);
+    if (!res.ok) throw new Error(`${route} respondeu / answered ${res.status}.`);
     await res.json();
   });
   const done = report.finally(() => (running = false));
@@ -29,6 +29,6 @@ try {
   await measure('/reports/quality-blocking');
   await measure('/reports/quality');
 } catch (error) {
-  console.error(error.cause?.code === 'ECONNREFUSED' ? 'Ligue a API antes / Start the API first: npm run dev' : error.message);
+  console.error(error.cause?.code === 'ECONNREFUSED' ? 'Ligue a API antes / Start the API first: npm run dev:memory' : error.message);
   process.exitCode = 1;
 }

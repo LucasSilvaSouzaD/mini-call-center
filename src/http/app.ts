@@ -1,19 +1,35 @@
 import express, { type ErrorRequestHandler, type Express } from 'express';
-import type { CallsApi, StatusSummary } from '../calls-api.js';
+import { importCsv } from '../campaigns/import-csv.js';
+import { runWithLines } from '../campaigns/run-with-lines.js';
+import type { CallsApi } from '../calls-api.js';
 import { ValidationError } from '../errors.js';
+import { analyzeQuality } from '../reports/call-quality.mjs';
+import { reportRoutes, type Reports } from './report-routes.js';
 
 export interface AppDeps {
   calls: CallsApi;
-  /** Ignore até o Dia 4. / Ignore it until Day 4. */
-  summary?: () => Promise<StatusSummary>;
+  /** Só existe com banco. / Only exists with a database. */
+  reports?: Reports;
+}
+
+// Sem limite, uma única requisição derrubaria o servidor.
+// Without a limit, a single request would take the server down.
+const MAX_CALLS = 1_000_000;
+
+function parseCalls(value: unknown): number {
+  const calls = Number(value);
+  if (typeof value !== 'string' || !Number.isInteger(calls) || calls < 1 || calls > MAX_CALLS) {
+    throw new ValidationError(`"calls" precisa ser um inteiro de 1 a ${MAX_CALLS}`);
+  }
+  return calls;
 }
 
 /**
  * As rotas HTTP. O app RECEBE o que precisa em vez de criar: assim o teste passa uma
- * versão falsa, e no Dia 2 a memória vira outra coisa sem mexer aqui.
+ * versão falsa, e trocar a memória pelo PostgreSQL não muda nada aqui.
  *
  * The HTTP routes. The app RECEIVES what it needs instead of creating it: a test can
- * pass a fake, and on Day 2 the memory is replaced without touching this file.
+ * pass a fake, and replacing memory with PostgreSQL changes nothing here.
  */
 export function createApp(deps: AppDeps): Express {
   const app = express();
@@ -22,10 +38,6 @@ export function createApp(deps: AppDeps): Express {
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
-
-  // TAREFA 1.1 / TASK 1.1
-  //   POST /calls        deps.calls.create  -> 201 + cabeçalho/header Location: /calls/<id>
-  //   GET  /calls/:id    deps.calls.findById -> 200, ou/or 404 { error }
 
   app.post('/calls', async (req, res) => {
     const { from, to } = req.body ?? {};
@@ -43,22 +55,34 @@ export function createApp(deps: AppDeps): Express {
     
     res.status(200).json(call)
   })
-  // TAREFA 1.2 / TASK 1.2
-  //   GET /reports/quality-blocking?calls=1000   analyzeQuality         (trava / blocks)
-  //   GET /reports/quality?calls=1000            analyzeQualityInWorker (não trava / does not)
-  //   "calls" inválido ou acima de 1.000.000 -> 400 / invalid or above 1,000,000 -> 400
 
-  // TAREFA 1.5 / TASK 1.5
-  //   POST /campaigns    corpo/body text/csv -> 201 { imported, rejected }
+  // Uma campanha: o corpo é um CSV, uma linha "origem,destino" por chamada.
+  // A campaign: the body is a CSV, one "from,to" line per call.
+  app.post('/campaigns', async (req, res) => {
+    const result = await importCsv(req, 100, async (batch) => {
+      await runWithLines(batch, 10, (call) => deps.calls.create(call));
+    });
+    res.status(201).json(result);
+  });
 
-  // TAREFA 4.3 / TASK 4.3
-  //   GET /reports/summary   deps.summary()
+  // A conta direto na rota, só para comparar no demo:block.
+  // The calculation right in the route, only to compare in demo:block.
+  app.get('/reports/quality-blocking', (req, res) => {
+    res.json(analyzeQuality(parseCalls(req.query.calls)));
+  });
 
-  // TAREFA 1.1 / TASK 1.1: o tratador de erros fica por ÚLTIMO e tem 4 parâmetros.
-  // The error handler goes LAST and has 4 parameters: (error, req, res, next)
-  //   ValidationError -> 400 { error: message }     JSON quebrado/broken JSON -> 400
-  //   qualquer outro/anything else -> 500 { error: 'Internal server error' }
-  //   No 500, nunca mostre a mensagem interna. / On a 500, never show the internal message.
+  // É async, então não trava as outras requisições.
+  // It is async, so it does not block the other requests.
+  async function qualityReport(calls: number) {
+    return analyzeQuality(calls);
+  }
+
+  app.get('/reports/quality', async (req, res) => {
+    const report = await qualityReport(parseCalls(req.query.calls));
+    res.json(report);
+  });
+
+  if (deps.reports) app.use('/reports', reportRoutes(deps.reports));
 
   const onError: ErrorRequestHandler = (error, _req, res, _next) => {
     if (error instanceof ValidationError) {

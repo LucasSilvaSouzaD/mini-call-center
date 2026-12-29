@@ -3,19 +3,11 @@ import { ValidationError } from '../errors.js';
 import { randomUUID } from 'node:crypto'
 
 /**
- * TAREFA 1.1: a primeira versão da central guarda as chamadas na memória, em um Map.
- *   create    1. confira from e to com isPhone(); se errado, lance ValidationError
- *             2. monte um CallSnapshot: id de randomUUID() (node:crypto), status
- *                'queued', attempts 0, agentId e failureReason null, e a data
- *             3. guarde no Map e devolva
- *   findById  devolva a chamada, ou null se não existir
+ * A central mais simples possível: as chamadas ficam na memória, em um Map.
+ * É o que roda com `npm run dev:memory`, sem Docker.
  *
- * TASK 1.1: the first version of the call center keeps the calls in memory, in a Map.
- *   create    1. check from and to with isPhone(); if wrong, throw ValidationError
- *             2. build a CallSnapshot: id from randomUUID() (node:crypto), status
- *                'queued', attempts 0, agentId and failureReason null, and the date
- *             3. store it in the Map and return it
- *   findById  return the call, or null if it does not exist
+ * The simplest possible call center: the calls stay in memory, in a Map.
+ * It is what runs with `npm run dev:memory`, without Docker.
  */
 export class SimpleCalls implements CallsApi {
   private readonly calls = new Map<string, CallSnapshot>();

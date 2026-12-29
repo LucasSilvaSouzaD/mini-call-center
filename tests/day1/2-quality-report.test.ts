@@ -16,11 +16,17 @@ async function ticksDuring(work: () => unknown): Promise<number> {
 }
 
 describe('1.2 quality report', () => {
+  it('a API responde aos outros enquanto calcula /reports/quality | the API answers the others while it calculates /reports/quality', async () => {
+    const app = createApp({ calls: new SimpleCalls() });
+    const ticks = await ticksDuring(() => request(app).get('/reports/quality?calls=300000'));
+    expect(ticks, 'a thread ficou presa durante a conta / the thread was stuck during the calculation').toBeGreaterThan(10);
+  });
+
   it('dá o mesmo resultado em outra thread | gives the same result from another thread', async () => {
     expect(await analyzeQualityInWorker(1_000)).toEqual(analyzeQuality(1_000));
   });
 
-  it('na thread principal, a API congela (este já passa) | on the main thread, the API freezes (already passing)', async () => {
+  it('na thread principal, a API congela | on the main thread, the API freezes', async () => {
     expect(await ticksDuring(() => analyzeQuality(200_000))).toBe(0);
   });
 

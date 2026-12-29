@@ -1,5 +1,5 @@
-# Banco e fila para desenvolver. Na tarefa 5.4 você adiciona "api" e "worker".
-# Database and queue for development. In task 5.4 you add "api" and "worker".
+# npm run infra:up sobe só o banco e o Redis. docker compose up --build sobe tudo.
+# npm run infra:up starts only the database and Redis. docker compose up --build starts everything.
 services:
   postgres:
     image: postgres:17-alpine
@@ -42,8 +42,27 @@ services:
       timeout: 10s
       retries: 20
 
-  # TAREFA 5.4 / TASK 5.4: api
-  # TAREFA 5.4 / TASK 5.4: worker
+  api:
+    build: .
+    # Um comando só para a demonstração. Em produção, a migration é um passo separado.
+    # One command for the demo. In production, the migration is a separate step.
+    command: ["sh", "-c", "node dist/migrate.js && exec node dist/main.js"]
+    environment: &app-env
+      DATABASE_URL: postgres://callcenter:callcenter@postgres:5432/callcenter
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "3000:3000"
+    depends_on:
+      - postgres
+      - redis
+
+  worker:
+    build: .
+    command: ["node", "dist/worker.js"]
+    environment: *app-env
+    depends_on:
+      - postgres
+      - redis
 
 volumes:
   pgdata:

@@ -1,12 +1,10 @@
 /**
- * PRONTO e correto. No Dia 5 VOCÊ escreve os testes desta regra.
  * O horário em que a central pode ligar para clientes (regra fictícia, sempre no
  * horário de São Paulo):
  *   segunda a sexta  das 09:00 (já pode) às 21:00 (já não pode)
  *   sábado           das 10:00 (já pode) às 16:00 (já não pode)
  *   domingo          nunca
  *
- * GIVEN and correct. On Day 5 YOU write the tests for this rule.
  * The hours when the call center may call customers (a fictional rule, always in
  * São Paulo time):
  *   Monday to Friday  09:00 (allowed) to 21:00 (not allowed anymore)

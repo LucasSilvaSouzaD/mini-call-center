@@ -1,9 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { runWithLines } from '../../src/campaigns/run-with-lines.js';
-import { withTimeout } from '../../src/dialer/with-timeout.js';
 
-describe('1.4 runWithLines', () => {
+describe('1.5 runWithLines', () => {
   it('devolve os resultados na ordem da lista | keeps the results in the order of the input', async () => {
     const result = await runWithLines([30, 5, 15], 3, async (ms) => {
       await sleep(ms);
@@ -55,29 +54,5 @@ describe('1.4 runWithLines', () => {
   it('aceita lista vazia e recusa número de linhas inválido | handles an empty list and refuses an invalid limit', async () => {
     expect(await runWithLines([], 3, async (x) => x)).toEqual([]);
     await expect(runWithLines([1], 0, async (x) => x)).rejects.toThrow();
-  });
-});
-
-describe('1.4 withTimeout', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('devolve a resposta quando chega a tempo | returns the value when it arrives in time', async () => {
-    expect(await withTimeout(Promise.resolve('answered'), 50)).toBe('answered');
-  });
-
-  it('rejeita quando demora demais | rejects when it takes too long', async () => {
-    await expect(withTimeout(new Promise(() => {}), 10)).rejects.toThrow(/timed out/i);
-  });
-
-  it('mantém o erro original | keeps the original error', async () => {
-    await expect(withTimeout(Promise.reject(new Error('busy')), 50)).rejects.toThrow('busy');
-  });
-
-  it('não deixa o timer ligado depois de terminar | does not leave the timer running after it finishes', async () => {
-    vi.useFakeTimers();
-    await withTimeout(Promise.resolve(1), 60_000);
-    expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -1,15 +1,13 @@
 import type { CallsApi, CallSnapshot, NewCall } from '../calls-api.js';
 import type { CallEvents } from '../domain/call-events.js';
 import type { CallRepository } from '../domain/call-repository.js';
+import { Call } from '../domain/call.js';
 
 /**
- * TAREFA 2.6: o caso de uso "criar uma chamada". Crie, salve e SÓ ENTÃO avise
- * 'call.created'. Ele só conhece interfaces: amanhã funciona com PostgreSQL sem mudar
- * uma linha.
- *
- * TASK 2.6: the "create a call" use case. Create it, save it, and ONLY THEN publish
- * 'call.created'. It only knows interfaces: tomorrow it works with PostgreSQL without
- * changing a line.
+ * O caso de uso "pedir uma chamada". Ele só coordena: as regras moram em Call, e quem
+ * guarda e quem escuta chegam de fora.
+ * The "request a call" use case. It only coordinates: the rules live in Call, and who
+ * stores and who listens come from outside.
  */
 export class CallService implements CallsApi {
   constructor(
@@ -18,10 +16,15 @@ export class CallService implements CallsApi {
   ) {}
 
   async create(input: NewCall): Promise<CallSnapshot> {
-    throw new Error('TODO 2.6');
+    const call = Call.create(input);
+    await this.repository.save(call);
+    // Só depois de salvar: um ouvinte pode buscar a chamada na hora.
+    // Only after saving: a listener may look for the call right away.
+    await this.events.publish({ type: 'call.created', callId: call.id });
+    return call.toSnapshot();
   }
 
   async findById(id: string): Promise<CallSnapshot | null> {
-    throw new Error('TODO 2.6');
+    return (await this.repository.findById(id))?.toSnapshot() ?? null;
   }
 }
