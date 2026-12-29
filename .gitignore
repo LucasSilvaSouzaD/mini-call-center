@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+.env
+.DS_Store
+
+# As respostas ficam só no seu computador / the answers stay on your computer
+solutions/

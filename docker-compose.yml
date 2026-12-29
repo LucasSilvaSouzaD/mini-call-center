@@ -1,0 +1,49 @@
+# Banco e fila para desenvolver. Na tarefa 5.4 você adiciona "api" e "worker".
+# Database and queue for development. In task 5.4 you add "api" and "worker".
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: callcenter
+      POSTGRES_PASSWORD: callcenter
+      POSTGRES_DB: callcenter
+    ports:
+      - "5434:5432" # 5434 no seu computador / on your computer
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U callcenter"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    # noeviction: chave apagada seria job perdido / an evicted key would be a lost job
+    command: ["redis-server", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  # Só para o extra B / only for extra B: npm run infra:extras
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    profiles: ["extras"]
+    ports:
+      - "5674:5672"
+      - "15674:15672" # painel web / web panel, guest / guest
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  # TAREFA 5.4 / TASK 5.4: api
+  # TAREFA 5.4 / TASK 5.4: worker
+
+volumes:
+  pgdata:

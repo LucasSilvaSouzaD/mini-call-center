@@ -1,0 +1,12 @@
+-- TAREFA 3.5: crie dois índices, um para cada consulta da central.
+--   1. as próximas chamadas para discar:
+--        SELECT * FROM calls WHERE status = 'queued' ORDER BY created_at LIMIT 20
+--      Só ~1% das linhas está na fila. O índice pode guardar só essas?
+--   2. o histórico de um número:
+--        SELECT * FROM calls WHERE to_number = $1 ORDER BY created_at DESC LIMIT 20
+--      Um índice só pode filtrar E já vir na ordem certa?
+--
+-- TASK 3.5: create two indexes, one for each query of the call center.
+--   1. the next calls to dial: only ~1% of the rows are queued. Can the index hold
+--      only those?
+--   2. the history of one number: can a single index filter AND already be in order?

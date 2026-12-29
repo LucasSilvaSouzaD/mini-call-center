@@ -1,0 +1,61 @@
+{
+  "name": "mini-call-center",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mini central de chamadas simulada / Simulated mini call center: Node.js, TypeScript, PostgreSQL, Redis, BullMQ",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "next": "node scripts/next.mjs",
+    "watch": "node scripts/next.mjs --watch",
+    "progress": "node scripts/next.mjs --all",
+    "day1": "node scripts/next.mjs 1",
+    "day2": "node scripts/next.mjs 2",
+    "day3": "node scripts/next.mjs 3",
+    "day4": "node scripts/next.mjs 4",
+    "day5": "node scripts/next.mjs 5",
+    "extra:ws": "node scripts/next.mjs A",
+    "extra:rabbit": "node scripts/next.mjs B",
+    "mutants": "node scripts/mutants.mjs",
+    "test": "vitest run --exclude 'tests/extras/**'",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx watch src/main.ts",
+    "dev:worker": "tsx watch src/worker.ts",
+    "start": "node dist/main.js",
+    "start:worker": "node dist/worker.js",
+    "demo:call": "node scripts/demo-call.mjs",
+    "demo:block": "node scripts/demo-blocking.mjs",
+    "demo:export": "tsx scripts/demo-export.ts",
+    "demo:live": "tsx watch src/live.ts",
+    "demo:rabbit": "tsx scripts/demo-rabbit.ts",
+    "infra:up": "docker compose up -d --wait postgres redis",
+    "infra:extras": "docker compose --profile extras up -d --wait rabbitmq",
+    "infra:down": "docker compose --profile extras down",
+    "db:migrate": "tsx src/migrate.ts",
+    "db:reset": "tsx src/migrate.ts --reset",
+    "db:seed": "tsx scripts/seed.ts",
+    "db:explain": "tsx scripts/explain.ts"
+  },
+  "dependencies": {
+    "amqplib": "^2.4.5",
+    "bullmq": "^6.9.7",
+    "express": "^5.3.0",
+    "ioredis": "^6.2.0",
+    "pg": "^8.23.1",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "@types/supertest": "^7.2.1",
+    "@types/ws": "^8.18.2",
+    "supertest": "^7.3.2",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
